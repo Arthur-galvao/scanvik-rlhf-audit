@@ -2,7 +2,7 @@
 
 Independent technical audit of the [Scanvik/RLHF continual-learning prototype](https://github.com/scanvik/RLHF/tree/51727ca482704a05e61800c49892dbaa383f91c0), prepared by Arthur Galvão Torres Venceslau with AI-assisted implementation, testing and independent blind review. Original project attribution and history remain with Scanvik; this is not an upstream contribution or public vulnerability disclosure.
 
-**Status:** rounds 1–2 are validated in `main`; round 3 is validated separately in [`audit/round3`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round3); round 4 adds usage and mathematical verification in [`audit/round4`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round4). [Round 5](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round5) adds the verified BM25 optimization and an isolated Blood pilot. [Round 6](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round6) adds kernel-checked Lean 4 proofs and a validated CPU lexical-embedding optimization. This branch contains all six rounds. No live services were investigated or modified.
+**Status:** rounds 1–2 are validated in `main`; round 3 is validated separately in [`audit/round3`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round3); round 4 adds usage and mathematical verification in [`audit/round4`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round4). [Round 5](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round5) adds the verified BM25 optimization and an isolated Blood pilot. [Round 6](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round6) adds kernel-checked Lean 4 proofs and a validated CPU lexical-embedding optimization. [Round 7](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round7) adds compatibility-preserving dependency maintenance; this branch contains all seven rounds. No live services were investigated or modified.
 
 ## TL;DR
 
@@ -72,6 +72,12 @@ A real compiled Blood 0.0.23 kernel (isolated experiment) was ~3.4× faster on a
 **Lexical CPU encoder:** the final reviewed implementation avoids per-gram scalar PyTorch indexing, using a shared NumPy float32 view only in ordinary eager CPU mode. Paired author runs gave 2.53–2.84× faster text search and 4.56–4.63× faster 32-text ingestion. The initial change passed its targeted tests and the integrated suite but failed the independent reviewer’s functionalization case; the final version conservatively falls back to the original path for functional tensors and uncertain configurations. Both functionalization modes now match baseline exactly. The reviewer reproduced 3.217× faster search and 4.180× ingestion on a different synthetic workload; precomputed vector control was near parity. Final whole suite: 318 passed, 862 subtests, one deselected. No learned model or live service speedup is claimed.
 
 [Round 6 report](audit_results/round6/README.md) · [Embedding benchmark](audit_results/round6/text_embedding/README.md) · [Final regression log](audit_results/round6/integrated-suite.log)
+
+## Round 7 — defensive dependency maintenance
+
+Published advisory lookup of all 133 external package/version pairs in the exact original and compatible lock reduced flagged packages from **6 to 2** (51 to 45 advisory records; aliases may overlap). Four verified patched wheels are installed in the test overlay, with a byte-bound inventory, wheel hashes and offline smoke checks reproduced independently. The integrated round-6 runtime passed 318 tests / 862 subtests using the four patched wheels. The rest of the test environment is not a full lockfile install. This retains Python 3.10 compatibility; two outstanding packages need Python ≥3.11 for patched versions, so this is not an advisory-clean lock.
+
+[Dependency report and residual risk](audit_results/DEPENDENCIES.md) · [Round 7 evidence](audit_results/round7/README.md). No attack reproduction or tests on external services.
 
 ## Mathematical verification and empirical method
 
