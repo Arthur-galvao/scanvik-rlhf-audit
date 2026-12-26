@@ -2,18 +2,18 @@
 
 Private technical audit of the [Scanvik/RLHF continual-learning prototype](https://github.com/scanvik/RLHF/tree/51727ca482704a05e61800c49892dbaa383f91c0), prepared by Arthur Galvão Torres Venceslau with AI-assisted implementation, testing and independent blind review. Original project attribution and history remain with Scanvik; this is not an upstream contribution or public vulnerability disclosure.
 
-**Status:** rounds 1–2 are validated in `main`; round 3 is validated separately in [`audit/round3`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round3); round 4 adds usage and mathematical verification in [`audit/round4`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round4). This branch contains the first integrated checkpoint and both follow-ups. No live services were investigated or modified.
+**Status:** rounds 1–2 are validated in `main`; round 3 is validated separately in [`audit/round3`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round3); round 4 adds usage and mathematical verification in [`audit/round4`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round4). [Round 5](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round5) adds the verified BM25 optimization and an isolated Blood pilot. This branch contains all five rounds. No live services were investigated or modified.
 
 ## TL;DR
 
-| Metric | Original baseline | Rounds 1–2 | Round 3 | Round 4 |
-|---|---:|---:|---:|---:|
-| Offline tests passed | 232 | 296 | 308 | **310** |
-| Generated subtests passed | — | 161 | 821 | **821** |
-| Added test methods (cumulative) | — | 64 | 76 | **78** |
-| Local Ollama probe excluded | 1 | 1 | 1 | 1 |
-| Dependency warnings | 2 | 2 | 2 | 2 |
-| Independent blind review | — | Approved with limits | Approved with limits | Approved with limits |
+| Metric | Original baseline | Rounds 1–2 | Round 3 | Round 4 | Round 5 |
+|---|---:|---:|---:|---:|---:|
+| Offline tests passed | 232 | 296 | 308 | 310 | **312** |
+| Generated subtests passed | — | 161 | 821 | 821 | **821** |
+| Added test methods (cumulative) | — | 64 | 76 | 78 | **80** |
+| Local Ollama probe excluded | 1 | 1 | 1 | 1 | 1 |
+| Dependency warnings | 2 | 2 | 2 | 2 | 2 |
+| Independent blind review | — | Approved with limits | Approved with limits | Approved with limits | Approved with limits |
 
 The round 3 suite passed four times in the same CPU environment, including three runs with different Python hash seeds. These are test counts, **not counts of distinct bugs or vulnerabilities**.
 
@@ -52,6 +52,14 @@ The [new mathematical contract](audit_results/round4/math/README.md) bounds norm
 
 - [Reader journey](audit_results/usage/README.md) · [Integrated test log](audit_results/round4/integrated-suite.log)
 - [Round 4 review and limits](audit_results/round4/README.md)
+
+## Round 5 — BM25 performance and native Blood feasibility
+
+The BM25 ranking step now sorts document IDs by existing scores instead of allocating a tuple for every match. No arithmetic or stable tie order changes. On 8,192 documents with broad top-10 queries, median paired gains were 19.3% and 19.1% in two author runs; on a separate 10,000-document workload, independent review measured 10.7% gain and ~45% lower peak traced Python allocations. Two-term queries also improved; returning all results did not have a consistent speedup. Independent differential checks matched **10,800** searches exactly.
+
+A real compiled Blood 0.0.23 kernel (isolated experiment) was ~3.4× faster on already-packed 128-coordinate buffers, but ~2× slower after per-call Python list conversion. A fixed read-only snapshot that packs references once and each query once achieved 1.73–2.24× speedup for build + pack + 32 dense queries over 512 references in the author runs. Sparse and early-exit workloads lost; the extra snapshot used ~565 KiB at 512 references. This does not establish mutable index consistency or product-level benefits. The production scorer therefore remains Python.
+
+[Round 5 results](audit_results/round5/README.md) · [BM25 benchmark](audit_results/round5/bm25/README.md) · [Blood direct-call pilot](experiments/blood_similarity/README.md) · [Fixed-snapshot experiment](experiments/blood_similarity/SNAPSHOT.md)
 
 ## Mathematical verification and empirical method
 

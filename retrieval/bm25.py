@@ -130,10 +130,13 @@ class BM25Index:
         if not scores:
             return []
 
-        sorted_docs = sorted(scores.items(), key=lambda item: item[1], reverse=True)[:top_k]
+        # Sort IDs by the same score key; stable ties retain first posting order.
+        # Avoid building a (doc_id, score) tuple for every matching document.
+        sorted_docs = sorted(scores, key=scores.__getitem__, reverse=True)[:top_k]
 
         results = []
-        for rank, (doc_id, score) in enumerate(sorted_docs, start=1):
+        for rank, doc_id in enumerate(sorted_docs, start=1):
+            score = scores[doc_id]
             doc = self.documents[doc_id]
             results.append(
                 SearchResult(
