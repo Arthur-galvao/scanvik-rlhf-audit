@@ -2,7 +2,7 @@
 
 Independent technical audit of the [Scanvik/RLHF continual-learning prototype](https://github.com/scanvik/RLHF/tree/51727ca482704a05e61800c49892dbaa383f91c0), prepared by Arthur Galvão Torres Venceslau with AI-assisted implementation, testing and independent blind review. Original project attribution and history remain with Scanvik; this is not an upstream contribution or public vulnerability disclosure.
 
-**Status:** rounds 1–2 are validated in `main`; round 3 is validated separately in [`audit/round3`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round3). [Round 4](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round4) adds two ordinary ASGI user-journey tests and a mathematically checked score-stability contract. [Round 5](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round5) adds the independently reviewed BM25 improvement and compiled Blood experiments. This branch contains the first integrated checkpoint, not subsequent runtime changes. No live services were investigated or modified.
+**Status:** rounds 1–2 are validated in `main`; round 3 is validated separately in [`audit/round3`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round3). [Round 4](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round4) adds two ordinary ASGI user-journey tests and a mathematically checked score-stability contract. [Round 5](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round5) adds the independently reviewed BM25 improvement and compiled Blood experiments. [Round 6](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round6) contains actual Lean 4 kernel-checked contracts and a guarded lexical-encoder optimization. This branch contains the first integrated checkpoint, not subsequent runtime changes. No live services were investigated or modified.
 
 ## TL;DR
 
@@ -46,7 +46,7 @@ Round 3 improves two isolated operations while preserving tested outputs: simila
 
 ## Round 4 — usage and mathematical evidence
 
-The latest separate branch passed **310 tests and 821 subtests**, with one local service probe excluded. Two ordinary in-process ASGI usage tests passed on original and candidate, including corpus reload and empty-corpus abstention. Web/model transport was simulated. A new similarity stability contract was verified with four Z3 obligations and finite real-score comparisons; the Lean 4 draft is not compiled. Both contributions passed independent review; no production edits or newly confirmed defects in round 4.
+The latest separate branch passed **310 tests and 821 subtests**, with one local service probe excluded. Two ordinary in-process ASGI usage tests passed on original and candidate, including corpus reload and empty-corpus abstention. Web/model transport was simulated. A new similarity stability contract was verified with four Z3 obligations and finite real-score comparisons; the initial Lean 4 draft was subsequently compiled in round 6. Both contributions passed independent review; no production edits or newly confirmed defects in round 4.
 
 [Round 4 report and evidence](https://github.com/Arthur-galvao/scanvik-rlhf-audit/blob/audit/round4/audit_results/round4/README.md).
 
@@ -57,6 +57,12 @@ The latest separate branch passed **312 tests and 821 subtests**. BM25 top-10 qu
 The compiled Blood native scorer is ~3.4× faster for prepacked buffers but ~2× slower including per-call list conversion. A separate fixed read-only snapshot achieved 1.73–2.24× speedup for index construction + packing + 32 dense queries with 512 references; independent review confirmed 1.842×. Sparse and early-exit workloads lost, memory increased, and mutable snapshot consistency is unverified. Production retains the Python scorer.
 
 [Round 5 report and evidence](https://github.com/Arthur-galvao/scanvik-rlhf-audit/blob/audit/round5/audit_results/round5/README.md).
+
+## Round 6 — actual Lean kernel checks and faster lexical embedding
+
+**Nine declarations** accepted by Lean 4.22.0 with `--trust=0`, warnings as errors, no `sorry` or custom axioms; independently recompiled. These cover exact score stability and ranking under shared coordinate edits plus exact integer bucket accumulation. See the [Lean source, compiler outputs, and reproduction instructions](https://github.com/Arthur-galvao/scanvik-rlhf-audit/blob/audit/round6/audit_results/round6/lean/README.md). They do not prove Python or floating-point runtime behavior.
+
+Guarded CPU lexical encoding improved text search 2.53–2.84× and text ingestion 4.56–4.63× in author measurements; independent review replicated 3.217× and 4.180× on a different synthetic workload. Review identified and corrected a functionalization regression in the initial optimization. Final integrated suite: **318 passed, 862 subtests**, one deselected. [Round 6 full report](https://github.com/Arthur-galvao/scanvik-rlhf-audit/blob/audit/round6/audit_results/round6/README.md).
 
 ## Mathematical verification and empirical method
 
@@ -69,7 +75,7 @@ The compiled Blood native scorer is ~3.4× faster for prepacked buffers but ~2×
 
 Six model scripts were executed during rounds 1–2 and three in round 3. Round 3 enumerates **1,937 corrected reachable states** across three finite protocol models without violations within those models. It also includes exact-output comparisons and correspondence tests against the Python implementation. All three round 3 contributions passed blind review.
 
-Lean 4 was unavailable; Z3 and finite enumeration were used instead. These are proofs of explicitly defined abstract properties and bounded cases, **not a proof of the entire Python program**, arbitrary schedules, all floating-point inputs or production safety.
+Lean 4 was unavailable in the early rounds; Z3 and finite enumeration were used there. Round 6 independently compiled nine declarations with Lean 4.22.0 and audited their axioms. These are proofs of explicitly defined abstract properties and bounded cases, **not a proof of the entire Python program**, arbitrary schedules, all floating-point inputs or production safety.
 
 ## Evidence and reproduction
 
@@ -92,7 +98,7 @@ python audit_results/offline_pytest.py -p pytest_asyncio.plugin \
   -p no:cacheprovider -q -k 'not test_ollama_client_resilience'
 ```
 
-The Python test guard blocks connection, DNS and subprocess calls; it is not a substitute for OS isolation. GitHub Actions are disabled in this private copy. The original implementation overview, prerequisites, quickstart and API reference are preserved in the [original README snapshot](https://github.com/Arthur-galvao/scanvik-rlhf-audit/blob/dffd887f4e083dfb43b6769dbbb4e4c1c6f13dae/README.md).
+The Python test guard blocks connection, DNS and subprocess calls; it is not a substitute for OS isolation. GitHub Actions were disabled in this audit copy to avoid unrequested execution. The original implementation overview, prerequisites, quickstart and API reference are preserved in the [original README snapshot](https://github.com/Arthur-galvao/scanvik-rlhf-audit/blob/dffd887f4e083dfb43b6769dbbb4e4c1c6f13dae/README.md).
 
 ## Limitations & remaining validation
 
