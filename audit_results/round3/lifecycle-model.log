@@ -1,0 +1,97 @@
+{
+  "gateway_serialize_False": {
+    "states": 539,
+    "terminal_states": 25,
+    "transitions": 910,
+    "violations": {
+      "mixed_model_cache_generation": 315
+    },
+    "witnesses": {
+      "mixed_model_cache_generation": [
+        "P0 take transition lock",
+        "P0 update serving generation",
+        "Q0 admit"
+      ]
+    }
+  },
+  "gateway_serialize_True": {
+    "states": 168,
+    "terminal_states": 9,
+    "transitions": 220,
+    "violations": {},
+    "witnesses": {}
+  },
+  "manager_generation": {
+    "states": 1480,
+    "terminal_states": 10,
+    "transitions": 2889,
+    "violations": {},
+    "witnesses": {}
+  },
+  "manager_unguarded": {
+    "states": 1510,
+    "terminal_states": 12,
+    "transitions": 2933,
+    "violations": {
+      "obsolete_approval_committed": 198
+    },
+    "witnesses": {
+      "obsolete_approval_committed": [
+        "W2 capture approval baseline",
+        "W0 queue",
+        "W0 enter exclusive",
+        "W0 commit generation 0",
+        "W0 release",
+        "W2 queue",
+        "W2 enter exclusive",
+        "W2 commit generation 1"
+      ]
+    }
+  },
+  "manager_version": {
+    "states": 1510,
+    "terminal_states": 12,
+    "transitions": 2933,
+    "violations": {
+      "obsolete_approval_committed": 80
+    },
+    "witnesses": {
+      "obsolete_approval_committed": [
+        "W2 capture approval baseline",
+        "W0 queue",
+        "W0 enter exclusive",
+        "W0 commit generation 0",
+        "W0 release",
+        "W2 queue",
+        "W2 enter exclusive",
+        "W2 commit generation 1"
+      ]
+    }
+  },
+  "persist_stage_False": {
+    "states": 411,
+    "terminal_states": 96,
+    "transitions": 492,
+    "violations": {
+      "returned_history_not_successful_ops": 146,
+      "returned_memory_disk_divergence": 82
+    },
+    "witnesses": {
+      "returned_history_not_successful_ops": [
+        "T0 begin",
+        "T0 write IOException"
+      ],
+      "returned_memory_disk_divergence": [
+        "T0 begin",
+        "T0 write IOException"
+      ]
+    }
+  },
+  "persist_stage_True": {
+    "states": 289,
+    "terminal_states": 52,
+    "transitions": 372,
+    "violations": {},
+    "witnesses": {}
+  }
+}

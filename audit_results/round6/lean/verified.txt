@@ -1,0 +1,12 @@
+Lean (version 4.22.0, x86_64-unknown-linux-gnu, commit ba2cbbf09d4978f416e0ebd1fceeebc2c4138c05, Release)
+Source SHA-256: d65da5fb2139ffda59f28dbf031c2ea1e9480e9449ae115c198d8a87cfca4775  audit_results/round4/math/SimilarityStability.lean
+lean --trust=0 -DwarningAsError=true -j 1 -o <temp>/SimilarityStability.olean audit_results/round4/math/SimilarityStability.lean
+'SimilarityStability.equality_boundary' does not depend on any axioms
+'SimilarityStability.point_stability' depends on axioms: [propext]
+'SimilarityStability.count_stability' depends on axioms: [propext, Quot.sound]
+'SimilarityStability.rank_gap' depends on axioms: [propext, Quot.sound]
+'SimilarityStability.same_edit_budget' does not depend on any axioms
+'SimilarityStability.rank_after_shared_edits' depends on axioms: [propext, Quot.sound]
+Accepted: .olean created; six declarations match expected axiom audit.
+Negative control rejected: 1 < 1.
+PASS (exit 0)

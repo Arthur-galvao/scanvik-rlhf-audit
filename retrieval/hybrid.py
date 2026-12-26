@@ -196,20 +196,13 @@ class HybridRetriever:
         else:
             norm_dense = {}
 
-        blended_scores: Dict[str, float] = {}
-        sub_scores_map: Dict[str, Dict[str, float]] = defaultdict(dict)
-
-        for d in candidate_ids:
-            b_score = norm_bm25.get(d, 0.0)
-            d_score = norm_dense.get(d, 0.0)
-            score = alpha * b_score + (1.0 - alpha) * d_score
-            blended_scores[d] = score
-            sub_scores_map[d] = {
-                "bm25_raw": bm25_map.get(d, 0.0),
-                "bm25_norm": b_score,
-                "dense_raw": dense_map.get(d, 0.0),
-                "dense_norm": d_score,
-            }
+        # Only the final top-k results need sub-score dictionaries. Computing
+        # them for every candidate adds allocations without affecting ranking.
+        dense_weight = 1.0 - alpha
+        blended_scores = {
+            d: alpha * norm_bm25.get(d, 0.0) + dense_weight * norm_dense.get(d, 0.0)
+            for d in candidate_ids
+        }
 
         sorted_items = sorted(blended_scores.items(), key=lambda item: item[1], reverse=True)[:top_k]
 
@@ -224,7 +217,12 @@ class HybridRetriever:
                     metadata=dict(doc.metadata),
                     url=doc.url,
                     rank=rank,
-                    sub_scores=dict(sub_scores_map[doc_id]),
+                    sub_scores={
+                        "bm25_raw": bm25_map.get(doc_id, 0.0),
+                        "bm25_norm": norm_bm25.get(doc_id, 0.0),
+                        "dense_raw": dense_map.get(doc_id, 0.0),
+                        "dense_norm": norm_dense.get(doc_id, 0.0),
+                    },
                 )
             )
 

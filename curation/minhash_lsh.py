@@ -2,6 +2,7 @@
 
 import random
 import re
+from operator import eq
 from typing import Optional
 import mmh3
 
@@ -76,7 +77,7 @@ class MinHashLSH:
         """Estimate Jaccard similarity between two MinHash signatures."""
         if len(sig_a) != len(sig_b) or not sig_a:
             return 0.0
-        matches = sum(1 for a, b in zip(sig_a, sig_b) if a == b)
+        matches = sum(map(eq, sig_a, sig_b))
         return matches / float(len(sig_a))
 
     def _hash_band(self, band_slice: list[int]) -> int:

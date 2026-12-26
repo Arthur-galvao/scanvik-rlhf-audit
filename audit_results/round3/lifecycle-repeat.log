@@ -1,0 +1,9 @@
+<workspace>/scanvik-test-deps/urllib3/contrib/socks.py:50: DependencyWarning: SOCKS support in urllib3 requires the installation of optional dependencies: specifically, PySocks.  For more information, see https://urllib3.readthedocs.io/en/latest/advanced-usage.html#socks-proxies
+  warnings.warn(
+..............................................................
+----------------------------------------------------------------------
+Ran 62 tests in 0.703s
+
+OK
+generation: traces=3125, operations=15625, valid_approvals=1125, stale_rejections=2000
+persistence: schedules=6, traces=486, operations=1944, committed=648, aborted=1296

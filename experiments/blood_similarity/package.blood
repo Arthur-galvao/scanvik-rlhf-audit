@@ -1,0 +1,5 @@
+Package {
+    name: "similarity"
+    caps: []
+    ffi: Ffi { symbols: ["similarity_equal_count"] }
+}

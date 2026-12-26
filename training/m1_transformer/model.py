@@ -219,32 +219,26 @@ class MiniGPT(nn.Module):
     ) -> torch.Tensor:
         """Autoregressively generate next tokens given conditioning prefix.
 
-        Supports both ultra-fast cached rollout (O(T)) and standard context recomputation,
-        with optional early stopping on eos_token_id.
+        Cache positions while the prefix fits the learned position table; once the
+        window slides, recompute its suffix with positions starting at zero.
         """
-        idx = idx.to(self.device)
+        curr_idx = idx.to(self.device)
         self.eval()
 
+        window = self.config.block_size
         kv_caches = [KVCache() for _ in range(self.config.n_layer)] if use_cache else None
 
-        # Prefill prompt tokens
-        if use_cache:
-            logits, _ = self(idx, kv_caches=kv_caches)
-            curr_idx = idx
-        else:
-            curr_idx = idx
-
         for step in range(max_new_tokens):
-            if use_cache:
-                if step == 0:
-                    logits_step = logits[:, -1, :]
-                else:
-                    logits_step, _ = self(idx_next, kv_caches=kv_caches)
-                    logits_step = logits_step[:, -1, :]
+            if kv_caches is not None and curr_idx.size(1) <= window:
+                # Prefill once; subsequent steps have exactly one uncached token.
+                inputs = curr_idx if step == 0 else curr_idx[:, -1:]
+                logits, _ = self(inputs, kv_caches=kv_caches)
             else:
-                idx_cond = curr_idx if curr_idx.size(1) <= self.config.block_size else curr_idx[:, -self.config.block_size :]
-                logits_step, _ = self(idx_cond)
-                logits_step = logits_step[:, -1, :]
+                # Absolute positions and attention history both change on a shift.
+                # Keeping the most recent cached keys is not equivalent.
+                kv_caches = None
+                logits, _ = self(curr_idx[:, -window:])
+            logits_step = logits[:, -1, :]
 
             if temperature <= 1e-5:
                 idx_next = torch.argmax(logits_step, dim=-1, keepdim=True)

@@ -3,7 +3,7 @@ name = "autonomous-learning-llm"
 version = "0.1.0"
 description = "Autonomous continual learning LLM pipeline running in GitHub Codespaces and Google Cloud Shell"
 readme = "README.md"
-requires-python = ">=3.10,<3.13"
+requires-python = ">=3.11,<3.13"
 dependencies = [
     "fastapi>=0.110.0",
     "uvicorn[standard]>=0.29.0",

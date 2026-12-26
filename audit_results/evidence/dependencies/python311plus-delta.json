@@ -1,0 +1,139 @@
+{
+  "async-timeout": {
+    "before": [
+      "5.0.1"
+    ],
+    "after": []
+  },
+  "backports-asyncio-runner": {
+    "before": [
+      "1.2.0"
+    ],
+    "after": []
+  },
+  "exceptiongroup": {
+    "before": [
+      "1.3.1"
+    ],
+    "after": []
+  },
+  "filelock": {
+    "before": [
+      "4.1.0"
+    ],
+    "after": [
+      "4.3.0"
+    ]
+  },
+  "hf-xet": {
+    "before": [
+      "1.7.0"
+    ],
+    "after": [
+      "1.8.2"
+    ]
+  },
+  "huggingface-hub": {
+    "before": [
+      "2.2.0"
+    ],
+    "after": [
+      "2.8.0"
+    ]
+  },
+  "kernels": {
+    "before": [],
+    "after": [
+      "0.19.3"
+    ]
+  },
+  "networkx": {
+    "before": [
+      "3.4.2",
+      "3.6.1",
+      "3.7"
+    ],
+    "after": [
+      "3.6.1",
+      "3.7"
+    ]
+  },
+  "numpy": {
+    "before": [
+      "2.2.6",
+      "2.4.6",
+      "2.5.3"
+    ],
+    "after": [
+      "2.4.6",
+      "2.5.3"
+    ]
+  },
+  "pandas": {
+    "before": [
+      "2.3.3",
+      "3.0.6"
+    ],
+    "after": [
+      "3.0.6"
+    ]
+  },
+  "pyarrow": {
+    "before": [
+      "25.0.1",
+      "26.0.0"
+    ],
+    "after": [
+      "26.0.0"
+    ]
+  },
+  "scipy": {
+    "before": [
+      "1.15.3",
+      "1.17.1",
+      "1.18.1"
+    ],
+    "after": [
+      "1.17.1",
+      "1.18.1"
+    ]
+  },
+  "tomli": {
+    "before": [
+      "2.5.0"
+    ],
+    "after": []
+  },
+  "tomlkit": {
+    "before": [],
+    "after": [
+      "0.15.3"
+    ]
+  },
+  "transformers": {
+    "before": [
+      "5.19.0"
+    ],
+    "after": [
+      "5.25.0"
+    ]
+  },
+  "trl": {
+    "before": [
+      "1.14.2",
+      "1.15.0"
+    ],
+    "after": [
+      "1.15.0"
+    ]
+  },
+  "websockets": {
+    "before": [
+      "16.1.1",
+      "17.2"
+    ],
+    "after": [
+      "17.2"
+    ]
+  }
+}

@@ -1,0 +1,3 @@
+'BucketAccumulation.coordinate_sum' depends on axioms: [propext, Classical.choice, Quot.sound]
+'BucketAccumulation.untouched_coordinate' depends on axioms: [propext, Classical.choice, Quot.sound]
+'BucketAccumulation.equal_totals_equal_coordinate' depends on axioms: [propext, Classical.choice, Quot.sound]
