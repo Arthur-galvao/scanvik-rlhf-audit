@@ -1,0 +1,79 @@
+<workspace>/scanvik-test-deps/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ TestReleaseGeneration.test_promotion_rejects_approval_for_replaced_baseline __
+
+self = <test_release_generation.TestReleaseGeneration testMethod=test_promotion_rejects_approval_for_replaced_baseline>
+
+    async def test_promotion_rejects_approval_for_replaced_baseline(self):
+        """A rollback during training changes the baseline; never apply obsolete approval."""
+        suite=GoldenBenchmarkSuite.load_default_suite()
+        gate=StatisticalReleaseGate(bootstrap_samples=500,random_seed=42,
+                                    paired_delta_std=0.02,min_improvement_delta=0.02)
+        scores={name:{case.case_id:value for case in suite.cases}
+                for name,value in (("previous",3.8),("candidate",4.6),("anchor",4.8))}
+        prior=gate.evaluate_gate(suite=suite,candidate_scores=scores["candidate"],
+                                 baseline_scores=scores["previous"])
+        current=gate.evaluate_gate(suite=suite,candidate_scores=scores["candidate"],
+                                   baseline_scores=scores["anchor"])
+        self.assertEqual(prior.decision,GateDecision.PROCEED_DEPLOY)
+        self.assertNotEqual(current.decision,GateDecision.PROCEED_DEPLOY)
+    
+        started=threading.Event()
+        release=threading.Event()
+        seen=[]
+        def train(*,baseline_model):
+            seen.append(baseline_model)
+            started.set()
+            if not release.wait(4):
+                raise TimeoutError("test worker was not released")
+            report=gate.evaluate_gate(suite=suite,candidate_scores=scores["candidate"],
+                                      baseline_scores=scores[baseline_model])
+            if report.decision == GateDecision.PROCEED_DEPLOY:
+                return {"status":"APPROVED","ollama_model":"candidate","baseline_model":baseline_model}
+            return {"status":"BLOCKED","baseline_model":baseline_model}
+        manager=ModelServingManager("previous","anchor",model_version=2)
+        orch=SimpleNamespace(active_model="previous",anchor_model="anchor",
+                             model_version=2,candidate_model=None,semantic_cache=Mock())
+        knowledge=SimpleNamespace(replay_buffer=SimpleNamespace(get_stats=lambda:{"web_count":5}))
+        worker=SimpleNamespace(train_evaluate_and_package=train)
+        jobs=LearningJobManager()
+        app=create_app(orchestrator=orch,serving_manager=manager,
+                       live_knowledge=knowledge,training_worker=worker,learning_jobs=jobs)
+        try:
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url="http://test") as client:
+                queued=await client.post("/trigger_learning",json={"force":True})
+                self.assertEqual(queued.status_code,200,queued.text)
+                self.assertTrue(await asyncio.to_thread(started.wait,2))
+                rolled=await client.post("/models/rollback")
+                self.assertEqual(rolled.status_code,200,rolled.text)
+                release.set()
+                await asyncio.to_thread(jobs._future.result,2)
+                receipt=await client.get("/learning/jobs/"+queued.json()["job_id"])
+                self.assertEqual(receipt.status_code,200,receipt.text)
+                self.assertEqual(seen,["previous"])
+>               self.assertEqual(manager.get_active_model(),"anchor")
+E               AssertionError: 'candidate' != 'anchor'
+E               - candidate
+E               + anchor
+
+tests/test_release_generation.py:65: AssertionError
+=============================== warnings summary ===============================
+../../../../..<python>/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
+  <python>/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+../../scanvik-test-deps/urllib3/contrib/socks.py:50
+  <workspace>/scanvik-test-deps/urllib3/contrib/socks.py:50: DependencyWarning: SOCKS support in urllib3 requires the installation of optional dependencies: specifically, PySocks.  For more information, see https://urllib3.readthedocs.io/en/latest/advanced-usage.html#socks-proxies
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_release_generation.py::TestReleaseGeneration::test_promotion_rejects_approval_for_replaced_baseline
+1 failed, 2 warnings in 3.04s

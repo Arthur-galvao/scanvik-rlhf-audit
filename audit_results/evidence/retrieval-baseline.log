@@ -1,0 +1,2088 @@
+<workspace>/scanvik-test-deps/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+F.FFFF.FF.F.FFFF........................................................ [ 93%]
+.....                                                                    [100%]
+=================================== FAILURES ===================================
+___ TestCitationAttribution.test_citation_not_shared_with_previous_sentence ____
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_citation_not_shared_with_previous_sentence>
+
+    def test_citation_not_shared_with_previous_sentence(self):
+        text = "The result is stable. Data [2] remains valid."
+        claims = self.verifier.segment_claims(text)
+>       self.assertEqual([len(c.citations) for c in claims], [0, 1])
+E       AssertionError: Lists differ: [1, 1] != [0, 1]
+E       
+E       First differing element 0:
+E       1
+E       0
+E       
+E       - [1, 1]
+E       ?  ^
+E       
+E       + [0, 1]
+E       ?  ^
+
+tests/test_retrieval_audit_correctness.py:26: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, False, True), ids=(1, 3)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 0 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, False, True), ids=(2, 3)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 0 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, False, True), ids=(3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 2 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, False, True), ids=(1, 2, 3)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 0 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, False, True), ids=(1, 3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 0 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, False, True), ids=(2, 3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 0 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, False, True), ids=(1, 2, 3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 0 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, True, False), ids=(1, 2)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 0 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, True, False), ids=(2, 3)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 2 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, True, False), ids=(2, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 2 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, True, False), ids=(1, 2, 3)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 0 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, True, False), ids=(1, 2, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 0 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, True, False), ids=(2, 3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 3 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, True, False), ids=(1, 2, 3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 0 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, True, True), ids=(1, 2)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 0 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, True, True), ids=(1, 3)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 0 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, True, True), ids=(2, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 2 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, True, True), ids=(3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 2 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, True, True), ids=(1, 2, 3)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 0 != 2
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, True, True), ids=(1, 2, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 0 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, True, True), ids=(1, 3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 0 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, True, True), ids=(2, 3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 3 != 2
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(False, True, True), ids=(1, 2, 3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 0 != 2
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, False, False), ids=(1, 2)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 2 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, False, False), ids=(1, 3)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 2 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, False, False), ids=(1, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 2 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, False, False), ids=(1, 2, 3)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 3 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, False, False), ids=(1, 2, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 3 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, False, False), ids=(1, 3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 3 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, False, False), ids=(1, 2, 3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 4 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, False, True), ids=(1, 2)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 2 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, False, True), ids=(1, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 2 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, False, True), ids=(2, 3)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 0 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, False, True), ids=(3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 2 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, False, True), ids=(1, 2, 3)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 3 != 2
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, False, True), ids=(1, 2, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 3 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, False, True), ids=(1, 3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 3 != 2
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, False, True), ids=(2, 3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 0 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, False, True), ids=(1, 2, 3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 4 != 2
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, True, False), ids=(1, 3)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 2 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, True, False), ids=(1, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 2 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, True, False), ids=(2, 3)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 2 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, True, False), ids=(2, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 2 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, True, False), ids=(1, 2, 3)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 3 != 2
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, True, False), ids=(1, 2, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 3 != 2
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, True, False), ids=(1, 3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 3 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, True, False), ids=(2, 3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 3 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, True, False), ids=(1, 2, 3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 4 != 2
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, True, True), ids=(1, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 2 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, True, True), ids=(2, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 2 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, True, True), ids=(3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 2 != 1
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, True, True), ids=(1, 2, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 3 != 2
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, True, True), ids=(1, 3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 3 != 2
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, True, True), ids=(2, 3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 3 != 2
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_grouped_reference_metrics_exhaustive_finite_domain (mask=(True, True, True), ids=(1, 2, 3, 4)) _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_grouped_reference_metrics_exhaustive_finite_domain>
+
+    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
+        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
+        context = "The study obtained improved accuracy."
+        expected_count = 0
+        for mask in product((False, True), repeat=3):
+            doc_map = {
+                str(index): context if support else "Ocean tides and salinity."
+                for index, support in enumerate(mask, start=1)
+            }
+            for size in range(1, 5):
+                for ids in combinations(range(1, 5), size):
+                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
+                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
+                    with self.subTest(mask=mask, ids=ids):
+                        metrics = self.verifier.verify_response(response, context, doc_map)
+                        self.assertEqual(metrics.total_citations, size)
+>                       self.assertEqual(metrics.valid_citations, valid)
+E                       AssertionError: 4 != 3
+
+tests/test_retrieval_audit_correctness.py:70: AssertionError
+_ TestCitationAttribution.test_markdown_links_are_single_reference_and_not_sentence_boundaries _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_markdown_links_are_single_reference_and_not_sentence_boundaries>
+
+    def test_markdown_links_are_single_reference_and_not_sentence_boundaries(self):
+        text = "The measured value is 2.5 [Paper](https://example.org/report)."
+        context = "The measured value is 2.5."
+        tags = self.verifier.extract_citations(text)
+>       self.assertEqual([tag.tag_type for tag in tags], ["markdown_url"])
+E       AssertionError: Lists differ: ['author_year', 'markdown_url'] != ['markdown_url']
+E       
+E       First differing element 0:
+E       'author_year'
+E       'markdown_url'
+E       
+E       First list contains 1 additional elements.
+E       First extra element 1:
+E       'markdown_url'
+E       
+E       - ['author_year', 'markdown_url']
+E       + ['markdown_url']
+
+tests/test_retrieval_audit_correctness.py:32: AssertionError
+______ TestCitationAttribution.test_multiple_ids_are_scored_individually _______
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_multiple_ids_are_scored_individually>
+
+    def test_multiple_ids_are_scored_individually(self):
+        text = "The study obtained improved accuracy [1, 2]."
+        context = "The study obtained improved accuracy."
+        metrics = self.verifier.verify_response(text, context, {"1": context, "2": "Ocean salinity and coastal tides."})
+        self.assertEqual(metrics.total_citations, 2)
+>       self.assertEqual(metrics.valid_citations, 1)
+E       AssertionError: 2 != 1
+
+tests/test_retrieval_audit_correctness.py:43: AssertionError
+----------------------------- Captured stderr call -----------------------------
+2026-12-26 05:47:03.361 -03:00 | INFO     | evaluation.citation_verifier:verify_response:455 - Citation Evaluation: Precision=100.00%, Recall=100.00%, F1=100.00%, Faithfulness=100.00% | Factual Claims: 1, Citations: 2/2 valid.
+_______ TestCitationAttribution.test_numeric_reference_identity_is_exact _______
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_numeric_reference_identity_is_exact>
+
+    def test_numeric_reference_identity_is_exact(self):
+        context = "The study obtained improved accuracy."
+        metrics = self.verifier.verify_response("The study obtained improved accuracy [1].", context, {"10": context})
+>       self.assertEqual(metrics.valid_citations, 0)
+E       AssertionError: 1 != 0
+
+tests/test_retrieval_audit_correctness.py:51: AssertionError
+----------------------------- Captured stderr call -----------------------------
+2026-12-26 05:47:03.363 -03:00 | INFO     | evaluation.citation_verifier:verify_response:455 - Citation Evaluation: Precision=100.00%, Recall=100.00%, F1=100.00%, Faithfulness=100.00% | Factual Claims: 1, Citations: 1/1 valid.
+_ TestCitationAttribution.test_sentence_spans_preserve_offsets_and_original_abbreviations _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_sentence_spans_preserve_offsets_and_original_abbreviations>
+
+    def test_sentence_spans_preserve_offsets_and_original_abbreviations(self):
+        text = "Dr. Ada published results [1]. Subsequent evidence [2] confirmed them."
+        spans = self.verifier.split_sentences_safely(text)
+        self.assertEqual(len(spans), 2)
+        for sentence, start, end in spans:
+>           self.assertEqual(sentence, text[start:end].strip())
+E           AssertionError: 'dr. Ada published results [1].' != 'Dr. Ada published results [1]. Subseq'
+E           - dr. Ada published results [1].
+E           ? ^
+E           + Dr. Ada published results [1]. Subseq
+E           ? ^                             +++++++
+
+tests/test_retrieval_audit_correctness.py:18: AssertionError
+_ TestCitationAttribution.test_span_ownership_exhaustive_abbreviation_and_link_forms (text='Dr. Ada recorded a result [1]. Data [2] remains valid.') _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_span_ownership_exhaustive_abbreviation_and_link_forms>
+
+    def test_span_ownership_exhaustive_abbreviation_and_link_forms(self):
+        """Original text offsets and each citation's single-sentence owner."""
+        for start, tag1, tag2 in product(
+            ("Dr. Ada", "As Ada stated, e.g.", "Ada measured 2.5"),
+            ("[1]", "[Report](https://example.org/a)"),
+            ("[2]", "[Source B]", "[Next](https://example.org/b?x=1)"),
+        ):
+            text = f"{start} recorded a result {tag1}. Data {tag2} remains valid."
+            with self.subTest(text=text):
+                spans = self.verifier.split_sentences_safely(text)
+                self.assertEqual(len(spans), 2)
+>               self.assertTrue(all(a == text[b:c].strip() for a,b,c in spans))
+E               AssertionError: False is not true
+
+tests/test_retrieval_audit_correctness.py:87: AssertionError
+_ TestCitationAttribution.test_span_ownership_exhaustive_abbreviation_and_link_forms (text='Dr. Ada recorded a result [1]. Data [Source B] remains valid.') _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_span_ownership_exhaustive_abbreviation_and_link_forms>
+
+    def test_span_ownership_exhaustive_abbreviation_and_link_forms(self):
+        """Original text offsets and each citation's single-sentence owner."""
+        for start, tag1, tag2 in product(
+            ("Dr. Ada", "As Ada stated, e.g.", "Ada measured 2.5"),
+            ("[1]", "[Report](https://example.org/a)"),
+            ("[2]", "[Source B]", "[Next](https://example.org/b?x=1)"),
+        ):
+            text = f"{start} recorded a result {tag1}. Data {tag2} remains valid."
+            with self.subTest(text=text):
+                spans = self.verifier.split_sentences_safely(text)
+                self.assertEqual(len(spans), 2)
+>               self.assertTrue(all(a == text[b:c].strip() for a,b,c in spans))
+E               AssertionError: False is not true
+
+tests/test_retrieval_audit_correctness.py:87: AssertionError
+_ TestCitationAttribution.test_span_ownership_exhaustive_abbreviation_and_link_forms (text='Dr. Ada recorded a result [1]. Data [Next](https://example.org/b?x=1) remains valid.') _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_span_ownership_exhaustive_abbreviation_and_link_forms>
+
+    def test_span_ownership_exhaustive_abbreviation_and_link_forms(self):
+        """Original text offsets and each citation's single-sentence owner."""
+        for start, tag1, tag2 in product(
+            ("Dr. Ada", "As Ada stated, e.g.", "Ada measured 2.5"),
+            ("[1]", "[Report](https://example.org/a)"),
+            ("[2]", "[Source B]", "[Next](https://example.org/b?x=1)"),
+        ):
+            text = f"{start} recorded a result {tag1}. Data {tag2} remains valid."
+            with self.subTest(text=text):
+                spans = self.verifier.split_sentences_safely(text)
+>               self.assertEqual(len(spans), 2)
+E               AssertionError: 4 != 2
+
+tests/test_retrieval_audit_correctness.py:86: AssertionError
+_ TestCitationAttribution.test_span_ownership_exhaustive_abbreviation_and_link_forms (text='Dr. Ada recorded a result [Report](https://example.org/a). Data [2] remains valid.') _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_span_ownership_exhaustive_abbreviation_and_link_forms>
+
+    def test_span_ownership_exhaustive_abbreviation_and_link_forms(self):
+        """Original text offsets and each citation's single-sentence owner."""
+        for start, tag1, tag2 in product(
+            ("Dr. Ada", "As Ada stated, e.g.", "Ada measured 2.5"),
+            ("[1]", "[Report](https://example.org/a)"),
+            ("[2]", "[Source B]", "[Next](https://example.org/b?x=1)"),
+        ):
+            text = f"{start} recorded a result {tag1}. Data {tag2} remains valid."
+            with self.subTest(text=text):
+                spans = self.verifier.split_sentences_safely(text)
+>               self.assertEqual(len(spans), 2)
+E               AssertionError: 3 != 2
+
+tests/test_retrieval_audit_correctness.py:86: AssertionError
+_ TestCitationAttribution.test_span_ownership_exhaustive_abbreviation_and_link_forms (text='Dr. Ada recorded a result [Report](https://example.org/a). Data [Source B] remains valid.') _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_span_ownership_exhaustive_abbreviation_and_link_forms>
+
+    def test_span_ownership_exhaustive_abbreviation_and_link_forms(self):
+        """Original text offsets and each citation's single-sentence owner."""
+        for start, tag1, tag2 in product(
+            ("Dr. Ada", "As Ada stated, e.g.", "Ada measured 2.5"),
+            ("[1]", "[Report](https://example.org/a)"),
+            ("[2]", "[Source B]", "[Next](https://example.org/b?x=1)"),
+        ):
+            text = f"{start} recorded a result {tag1}. Data {tag2} remains valid."
+            with self.subTest(text=text):
+                spans = self.verifier.split_sentences_safely(text)
+>               self.assertEqual(len(spans), 2)
+E               AssertionError: 3 != 2
+
+tests/test_retrieval_audit_correctness.py:86: AssertionError
+_ TestCitationAttribution.test_span_ownership_exhaustive_abbreviation_and_link_forms (text='Dr. Ada recorded a result [Report](https://example.org/a). Data [Next](https://example.org/b?x=1) remains valid.') _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_span_ownership_exhaustive_abbreviation_and_link_forms>
+
+    def test_span_ownership_exhaustive_abbreviation_and_link_forms(self):
+        """Original text offsets and each citation's single-sentence owner."""
+        for start, tag1, tag2 in product(
+            ("Dr. Ada", "As Ada stated, e.g.", "Ada measured 2.5"),
+            ("[1]", "[Report](https://example.org/a)"),
+            ("[2]", "[Source B]", "[Next](https://example.org/b?x=1)"),
+        ):
+            text = f"{start} recorded a result {tag1}. Data {tag2} remains valid."
+            with self.subTest(text=text):
+                spans = self.verifier.split_sentences_safely(text)
+>               self.assertEqual(len(spans), 2)
+E               AssertionError: 5 != 2
+
+tests/test_retrieval_audit_correctness.py:86: AssertionError
+_ TestCitationAttribution.test_span_ownership_exhaustive_abbreviation_and_link_forms (text='As Ada stated, e.g. recorded a result [1]. Data [2] remains valid.') _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_span_ownership_exhaustive_abbreviation_and_link_forms>
+
+    def test_span_ownership_exhaustive_abbreviation_and_link_forms(self):
+        """Original text offsets and each citation's single-sentence owner."""
+        for start, tag1, tag2 in product(
+            ("Dr. Ada", "As Ada stated, e.g.", "Ada measured 2.5"),
+            ("[1]", "[Report](https://example.org/a)"),
+            ("[2]", "[Source B]", "[Next](https://example.org/b?x=1)"),
+        ):
+            text = f"{start} recorded a result {tag1}. Data {tag2} remains valid."
+            with self.subTest(text=text):
+                spans = self.verifier.split_sentences_safely(text)
+                self.assertEqual(len(spans), 2)
+>               self.assertTrue(all(a == text[b:c].strip() for a,b,c in spans))
+E               AssertionError: False is not true
+
+tests/test_retrieval_audit_correctness.py:87: AssertionError
+_ TestCitationAttribution.test_span_ownership_exhaustive_abbreviation_and_link_forms (text='As Ada stated, e.g. recorded a result [1]. Data [Source B] remains valid.') _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_span_ownership_exhaustive_abbreviation_and_link_forms>
+
+    def test_span_ownership_exhaustive_abbreviation_and_link_forms(self):
+        """Original text offsets and each citation's single-sentence owner."""
+        for start, tag1, tag2 in product(
+            ("Dr. Ada", "As Ada stated, e.g.", "Ada measured 2.5"),
+            ("[1]", "[Report](https://example.org/a)"),
+            ("[2]", "[Source B]", "[Next](https://example.org/b?x=1)"),
+        ):
+            text = f"{start} recorded a result {tag1}. Data {tag2} remains valid."
+            with self.subTest(text=text):
+                spans = self.verifier.split_sentences_safely(text)
+                self.assertEqual(len(spans), 2)
+>               self.assertTrue(all(a == text[b:c].strip() for a,b,c in spans))
+E               AssertionError: False is not true
+
+tests/test_retrieval_audit_correctness.py:87: AssertionError
+_ TestCitationAttribution.test_span_ownership_exhaustive_abbreviation_and_link_forms (text='As Ada stated, e.g. recorded a result [1]. Data [Next](https://example.org/b?x=1) remains valid.') _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_span_ownership_exhaustive_abbreviation_and_link_forms>
+
+    def test_span_ownership_exhaustive_abbreviation_and_link_forms(self):
+        """Original text offsets and each citation's single-sentence owner."""
+        for start, tag1, tag2 in product(
+            ("Dr. Ada", "As Ada stated, e.g.", "Ada measured 2.5"),
+            ("[1]", "[Report](https://example.org/a)"),
+            ("[2]", "[Source B]", "[Next](https://example.org/b?x=1)"),
+        ):
+            text = f"{start} recorded a result {tag1}. Data {tag2} remains valid."
+            with self.subTest(text=text):
+                spans = self.verifier.split_sentences_safely(text)
+>               self.assertEqual(len(spans), 2)
+E               AssertionError: 4 != 2
+
+tests/test_retrieval_audit_correctness.py:86: AssertionError
+_ TestCitationAttribution.test_span_ownership_exhaustive_abbreviation_and_link_forms (text='As Ada stated, e.g. recorded a result [Report](https://example.org/a). Data [2] remains valid.') _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_span_ownership_exhaustive_abbreviation_and_link_forms>
+
+    def test_span_ownership_exhaustive_abbreviation_and_link_forms(self):
+        """Original text offsets and each citation's single-sentence owner."""
+        for start, tag1, tag2 in product(
+            ("Dr. Ada", "As Ada stated, e.g.", "Ada measured 2.5"),
+            ("[1]", "[Report](https://example.org/a)"),
+            ("[2]", "[Source B]", "[Next](https://example.org/b?x=1)"),
+        ):
+            text = f"{start} recorded a result {tag1}. Data {tag2} remains valid."
+            with self.subTest(text=text):
+                spans = self.verifier.split_sentences_safely(text)
+>               self.assertEqual(len(spans), 2)
+E               AssertionError: 3 != 2
+
+tests/test_retrieval_audit_correctness.py:86: AssertionError
+_ TestCitationAttribution.test_span_ownership_exhaustive_abbreviation_and_link_forms (text='As Ada stated, e.g. recorded a result [Report](https://example.org/a). Data [Source B] remains valid.') _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_span_ownership_exhaustive_abbreviation_and_link_forms>
+
+    def test_span_ownership_exhaustive_abbreviation_and_link_forms(self):
+        """Original text offsets and each citation's single-sentence owner."""
+        for start, tag1, tag2 in product(
+            ("Dr. Ada", "As Ada stated, e.g.", "Ada measured 2.5"),
+            ("[1]", "[Report](https://example.org/a)"),
+            ("[2]", "[Source B]", "[Next](https://example.org/b?x=1)"),
+        ):
+            text = f"{start} recorded a result {tag1}. Data {tag2} remains valid."
+            with self.subTest(text=text):
+                spans = self.verifier.split_sentences_safely(text)
+>               self.assertEqual(len(spans), 2)
+E               AssertionError: 3 != 2
+
+tests/test_retrieval_audit_correctness.py:86: AssertionError
+_ TestCitationAttribution.test_span_ownership_exhaustive_abbreviation_and_link_forms (text='As Ada stated, e.g. recorded a result [Report](https://example.org/a). Data [Next](https://example.org/b?x=1) remains valid.') _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_span_ownership_exhaustive_abbreviation_and_link_forms>
+
+    def test_span_ownership_exhaustive_abbreviation_and_link_forms(self):
+        """Original text offsets and each citation's single-sentence owner."""
+        for start, tag1, tag2 in product(
+            ("Dr. Ada", "As Ada stated, e.g.", "Ada measured 2.5"),
+            ("[1]", "[Report](https://example.org/a)"),
+            ("[2]", "[Source B]", "[Next](https://example.org/b?x=1)"),
+        ):
+            text = f"{start} recorded a result {tag1}. Data {tag2} remains valid."
+            with self.subTest(text=text):
+                spans = self.verifier.split_sentences_safely(text)
+>               self.assertEqual(len(spans), 2)
+E               AssertionError: 5 != 2
+
+tests/test_retrieval_audit_correctness.py:86: AssertionError
+_ TestCitationAttribution.test_span_ownership_exhaustive_abbreviation_and_link_forms (text='Ada measured 2.5 recorded a result [1]. Data [2] remains valid.') _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_span_ownership_exhaustive_abbreviation_and_link_forms>
+
+    def test_span_ownership_exhaustive_abbreviation_and_link_forms(self):
+        """Original text offsets and each citation's single-sentence owner."""
+        for start, tag1, tag2 in product(
+            ("Dr. Ada", "As Ada stated, e.g.", "Ada measured 2.5"),
+            ("[1]", "[Report](https://example.org/a)"),
+            ("[2]", "[Source B]", "[Next](https://example.org/b?x=1)"),
+        ):
+            text = f"{start} recorded a result {tag1}. Data {tag2} remains valid."
+            with self.subTest(text=text):
+                spans = self.verifier.split_sentences_safely(text)
+>               self.assertEqual(len(spans), 2)
+E               AssertionError: 3 != 2
+
+tests/test_retrieval_audit_correctness.py:86: AssertionError
+_ TestCitationAttribution.test_span_ownership_exhaustive_abbreviation_and_link_forms (text='Ada measured 2.5 recorded a result [1]. Data [Source B] remains valid.') _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_span_ownership_exhaustive_abbreviation_and_link_forms>
+
+    def test_span_ownership_exhaustive_abbreviation_and_link_forms(self):
+        """Original text offsets and each citation's single-sentence owner."""
+        for start, tag1, tag2 in product(
+            ("Dr. Ada", "As Ada stated, e.g.", "Ada measured 2.5"),
+            ("[1]", "[Report](https://example.org/a)"),
+            ("[2]", "[Source B]", "[Next](https://example.org/b?x=1)"),
+        ):
+            text = f"{start} recorded a result {tag1}. Data {tag2} remains valid."
+            with self.subTest(text=text):
+                spans = self.verifier.split_sentences_safely(text)
+>               self.assertEqual(len(spans), 2)
+E               AssertionError: 3 != 2
+
+tests/test_retrieval_audit_correctness.py:86: AssertionError
+_ TestCitationAttribution.test_span_ownership_exhaustive_abbreviation_and_link_forms (text='Ada measured 2.5 recorded a result [1]. Data [Next](https://example.org/b?x=1) remains valid.') _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_span_ownership_exhaustive_abbreviation_and_link_forms>
+
+    def test_span_ownership_exhaustive_abbreviation_and_link_forms(self):
+        """Original text offsets and each citation's single-sentence owner."""
+        for start, tag1, tag2 in product(
+            ("Dr. Ada", "As Ada stated, e.g.", "Ada measured 2.5"),
+            ("[1]", "[Report](https://example.org/a)"),
+            ("[2]", "[Source B]", "[Next](https://example.org/b?x=1)"),
+        ):
+            text = f"{start} recorded a result {tag1}. Data {tag2} remains valid."
+            with self.subTest(text=text):
+                spans = self.verifier.split_sentences_safely(text)
+>               self.assertEqual(len(spans), 2)
+E               AssertionError: 5 != 2
+
+tests/test_retrieval_audit_correctness.py:86: AssertionError
+_ TestCitationAttribution.test_span_ownership_exhaustive_abbreviation_and_link_forms (text='Ada measured 2.5 recorded a result [Report](https://example.org/a). Data [2] remains valid.') _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_span_ownership_exhaustive_abbreviation_and_link_forms>
+
+    def test_span_ownership_exhaustive_abbreviation_and_link_forms(self):
+        """Original text offsets and each citation's single-sentence owner."""
+        for start, tag1, tag2 in product(
+            ("Dr. Ada", "As Ada stated, e.g.", "Ada measured 2.5"),
+            ("[1]", "[Report](https://example.org/a)"),
+            ("[2]", "[Source B]", "[Next](https://example.org/b?x=1)"),
+        ):
+            text = f"{start} recorded a result {tag1}. Data {tag2} remains valid."
+            with self.subTest(text=text):
+                spans = self.verifier.split_sentences_safely(text)
+>               self.assertEqual(len(spans), 2)
+E               AssertionError: 4 != 2
+
+tests/test_retrieval_audit_correctness.py:86: AssertionError
+_ TestCitationAttribution.test_span_ownership_exhaustive_abbreviation_and_link_forms (text='Ada measured 2.5 recorded a result [Report](https://example.org/a). Data [Source B] remains valid.') _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_span_ownership_exhaustive_abbreviation_and_link_forms>
+
+    def test_span_ownership_exhaustive_abbreviation_and_link_forms(self):
+        """Original text offsets and each citation's single-sentence owner."""
+        for start, tag1, tag2 in product(
+            ("Dr. Ada", "As Ada stated, e.g.", "Ada measured 2.5"),
+            ("[1]", "[Report](https://example.org/a)"),
+            ("[2]", "[Source B]", "[Next](https://example.org/b?x=1)"),
+        ):
+            text = f"{start} recorded a result {tag1}. Data {tag2} remains valid."
+            with self.subTest(text=text):
+                spans = self.verifier.split_sentences_safely(text)
+>               self.assertEqual(len(spans), 2)
+E               AssertionError: 4 != 2
+
+tests/test_retrieval_audit_correctness.py:86: AssertionError
+_ TestCitationAttribution.test_span_ownership_exhaustive_abbreviation_and_link_forms (text='Ada measured 2.5 recorded a result [Report](https://example.org/a). Data [Next](https://example.org/b?x=1) remains valid.') _
+
+self = <test_retrieval_audit_correctness.TestCitationAttribution testMethod=test_span_ownership_exhaustive_abbreviation_and_link_forms>
+
+    def test_span_ownership_exhaustive_abbreviation_and_link_forms(self):
+        """Original text offsets and each citation's single-sentence owner."""
+        for start, tag1, tag2 in product(
+            ("Dr. Ada", "As Ada stated, e.g.", "Ada measured 2.5"),
+            ("[1]", "[Report](https://example.org/a)"),
+            ("[2]", "[Source B]", "[Next](https://example.org/b?x=1)"),
+        ):
+            text = f"{start} recorded a result {tag1}. Data {tag2} remains valid."
+            with self.subTest(text=text):
+                spans = self.verifier.split_sentences_safely(text)
+>               self.assertEqual(len(spans), 2)
+E               AssertionError: 6 != 2
+
+tests/test_retrieval_audit_correctness.py:86: AssertionError
+_ TestSearchResultAttribution.test_missing_snippet_does_not_capture_the_next_result _
+
+self = <test_retrieval_audit_correctness.TestSearchResultAttribution testMethod=test_missing_snippet_does_not_capture_the_next_result>
+
+    def test_missing_snippet_does_not_capture_the_next_result(self):
+        markup = """
+        <a class="result__a">First Paper</a>
+        <a class="result__url" href="https://example.org/first">first</a>
+        <a class="result__a">Second <b>Paper</b></a>
+        <a class="result__url" href="https://example.org/second">second</a>
+        <a class="result__snippet">Second &amp; only snippet.</a>
+        """
+        docs = DuckDuckGoSource().parse_html(markup)
+>       self.assertEqual(len(docs), 2)
+E       AssertionError: 1 != 2
+
+tests/test_retrieval_audit_correctness.py:121: AssertionError
+__ TestSearchResultAttribution.test_title_url_and_snippet_stay_in_same_result __
+
+self = <test_retrieval_audit_correctness.TestSearchResultAttribution testMethod=test_title_url_and_snippet_stay_in_same_result>
+
+    def test_title_url_and_snippet_stay_in_same_result(self):
+        markup = """
+        <div class="result results_links">
+            <h2 class="result__title"><a class="result__a" href="https://example.org/alpha">Alpha Paper</a></h2>
+            <a class="result__url" href="https://example.org/alpha">example.org/alpha</a>
+            <a class="result__snippet" href="#">Alpha experiments.</a>
+        </div>
+        <div class="result results_links">
+            <h2 class="result__title"><a class="result__a" href="https://example.org/beta">Beta Paper</a></h2>
+            <a class="result__url" href="https://example.org/beta">example.org/beta</a>
+            <a class="result__snippet" href="#">Beta experiments.</a>
+        </div>
+        """
+        docs = DuckDuckGoSource().parse_html(markup)
+>       self.assertEqual([(d.url, d.clean_markdown) for d in docs], [
+            ("https://example.org/alpha", "# Alpha Paper\n\nAlpha experiments."),
+            ("https://example.org/beta", "# Beta Paper\n\nBeta experiments."),
+        ])
+E       AssertionError: Lists differ: [('ht[24 chars], '# Beta Paper\n\nBeta experiments.')] != [('ht[24 chars], '# Alpha Paper\n\nAlpha experiments.'), ('ht[57 chars]s.')]
+E       
+E       First differing element 0:
+E       ('https://example.org/alpha', '# Beta Paper\n\nBeta experiments.')
+E       ('https://example.org/alpha', '# Alpha Paper\n\nAlpha experiments.')
+E       
+E       Second list contains 1 additional elements.
+E       First extra element 1:
+E       ('https://example.org/beta', '# Beta Paper\n\nBeta experiments.')
+E       
+E       + [('https://example.org/alpha', '# Alpha Paper\n\nAlpha experiments.'),
+E       - [('https://example.org/alpha', '# Beta Paper\n\nBeta experiments.')]
+E       ? ^                      ^^^^
+E       
+E       +  ('https://example.org/beta', '# Beta Paper\n\nBeta experiments.')]
+E       ? ^                      ^^^
+
+tests/test_retrieval_audit_correctness.py:107: AssertionError
+_ TestDenseNumericalContracts.test_cosine_is_invariant_to_finite_positive_scaling (scale=1e-30) _
+
+self = <test_dense_retrieval_audit.TestDenseNumericalContracts testMethod=test_cosine_is_invariant_to_finite_positive_scaling>
+
+    def test_cosine_is_invariant_to_finite_positive_scaling(self):
+        base = [1.0, 2.0]
+        for scale in (1e-30, 1.0, 1e30):
+            with self.subTest(scale=scale):
+                idx = DenseEmbeddingIndex(dim=2, device=torch.device("cpu"))
+                idx.add_document(RetrievalDocument("d", "document"), embedding=[scale*x for x in base])
+>               self.assertAlmostEqual(idx.search(base)[0].score, 1.0, places=6)
+E               AssertionError: 2.236067860009881e-30 != 1.0 within 6 places (1.0 difference)
+
+tests/test_dense_retrieval_audit.py:25: AssertionError
+_ TestDenseNumericalContracts.test_cosine_is_invariant_to_finite_positive_scaling (scale=1e+30) _
+
+self = <test_dense_retrieval_audit.TestDenseNumericalContracts testMethod=test_cosine_is_invariant_to_finite_positive_scaling>
+
+    def test_cosine_is_invariant_to_finite_positive_scaling(self):
+        base = [1.0, 2.0]
+        for scale in (1e-30, 1.0, 1e30):
+            with self.subTest(scale=scale):
+                idx = DenseEmbeddingIndex(dim=2, device=torch.device("cpu"))
+                idx.add_document(RetrievalDocument("d", "document"), embedding=[scale*x for x in base])
+>               self.assertAlmostEqual(idx.search(base)[0].score, 1.0, places=6)
+E               AssertionError: 0.0 != 1.0 within 6 places (1.0 difference)
+
+tests/test_dense_retrieval_audit.py:25: AssertionError
+_ TestDenseNumericalContracts.test_cosine_matches_float64_reference_on_extreme_vectors _
+
+self = <test_dense_retrieval_audit.TestDenseNumericalContracts testMethod=test_cosine_matches_float64_reference_on_extreme_vectors>
+
+    def test_cosine_matches_float64_reference_on_extreme_vectors(self):
+        vectors = ([1e30, 1e30], [1e-30, 2e-30], [1.0, 3.0], [0.0, 0.0])
+        query = np.array([2.0, 1.0], dtype=np.float64)
+        idx = DenseEmbeddingIndex(dim=2, device=torch.device("cpu"))
+        for i, vector in enumerate(vectors):
+            idx.add_document(RetrievalDocument(str(i), "document"), embedding=vector)
+        observed = {res.doc_id: res.score for res in idx.search(query, top_k=4)}
+        for i, vector in enumerate(vectors):
+            v = np.array(vector, dtype=np.float64)
+            expected = 0.0 if not np.any(v) else np.dot(v/np.linalg.norm(v), query/np.linalg.norm(query))
+>           self.assertAlmostEqual(observed[str(i)], expected, places=6)
+E           AssertionError: 0.0 != np.float64(0.9486832980505137) within 6 places (np.float64(0.9486832980505137) difference)
+
+tests/test_dense_retrieval_audit.py:37: AssertionError
+_ TestDenseNumericalContracts.test_one_dimensional_embedding_representations_are_equivalent (type=<class 'numpy.ndarray'>) _
+
+self = <test_dense_retrieval_audit.TestDenseNumericalContracts testMethod=test_one_dimensional_embedding_representations_are_equivalent>
+
+    def test_one_dimensional_embedding_representations_are_equivalent(self):
+        for vector in ([2.0], np.array([2.0]), torch.tensor([2.0])):
+            with self.subTest(type=type(vector)):
+                idx = DenseEmbeddingIndex(dim=1, device=torch.device("cpu"))
+>               idx.add_document(RetrievalDocument("d", "document"), embedding=vector)
+
+tests/test_dense_retrieval_audit.py:15: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+retrieval/dense.py:99: in add_document
+    vec = self._to_unit_tensor(embedding).unsqueeze(0)  # (1, dim)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <retrieval.dense.DenseEmbeddingIndex object at 0x7f1d5529e4b0>
+vector = array([2.])
+
+    def _to_unit_tensor(self, vector: Union[torch.Tensor, np.ndarray, Sequence[float]]) -> torch.Tensor:
+        """Convert input vector to a normalized 1D float32 PyTorch tensor."""
+        if isinstance(vector, torch.Tensor):
+            t = vector.detach().to(dtype=torch.float32, device="cpu").squeeze()
+        elif isinstance(vector, np.ndarray):
+            t = torch.from_numpy(vector.astype(np.float32)).squeeze()
+        else:
+            t = torch.tensor(vector, dtype=torch.float32)
+    
+        if t.ndim != 1 or t.shape[0] != self.dim:
+>           raise ValueError(f"Expected embedding vector of dimension ({self.dim},), got shape {tuple(t.shape)}")
+E           ValueError: Expected embedding vector of dimension (1,), got shape ()
+
+retrieval/dense.py:80: ValueError
+_ TestDenseNumericalContracts.test_one_dimensional_embedding_representations_are_equivalent (type=<class 'torch.Tensor'>) _
+
+self = <test_dense_retrieval_audit.TestDenseNumericalContracts testMethod=test_one_dimensional_embedding_representations_are_equivalent>
+
+    def test_one_dimensional_embedding_representations_are_equivalent(self):
+        for vector in ([2.0], np.array([2.0]), torch.tensor([2.0])):
+            with self.subTest(type=type(vector)):
+                idx = DenseEmbeddingIndex(dim=1, device=torch.device("cpu"))
+>               idx.add_document(RetrievalDocument("d", "document"), embedding=vector)
+
+tests/test_dense_retrieval_audit.py:15: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+retrieval/dense.py:99: in add_document
+    vec = self._to_unit_tensor(embedding).unsqueeze(0)  # (1, dim)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <retrieval.dense.DenseEmbeddingIndex object at 0x7f1d5529e090>
+vector = tensor([2.])
+
+    def _to_unit_tensor(self, vector: Union[torch.Tensor, np.ndarray, Sequence[float]]) -> torch.Tensor:
+        """Convert input vector to a normalized 1D float32 PyTorch tensor."""
+        if isinstance(vector, torch.Tensor):
+            t = vector.detach().to(dtype=torch.float32, device="cpu").squeeze()
+        elif isinstance(vector, np.ndarray):
+            t = torch.from_numpy(vector.astype(np.float32)).squeeze()
+        else:
+            t = torch.tensor(vector, dtype=torch.float32)
+    
+        if t.ndim != 1 or t.shape[0] != self.dim:
+>           raise ValueError(f"Expected embedding vector of dimension ({self.dim},), got shape {tuple(t.shape)}")
+E           ValueError: Expected embedding vector of dimension (1,), got shape ()
+
+retrieval/dense.py:80: ValueError
+_ TestRetrievalStateAndRanking.test_pure_lexical_blending_has_no_zero_weight_dense_candidates _
+
+self = <test_dense_retrieval_audit.TestRetrievalStateAndRanking testMethod=test_pure_lexical_blending_has_no_zero_weight_dense_candidates>
+
+    def test_pure_lexical_blending_has_no_zero_weight_dense_candidates(self):
+        retriever = HybridRetriever(dense_index=DenseEmbeddingIndex(dim=2, device=torch.device("cpu")))
+        retriever.add_document(RetrievalDocument("d1", "cat"), embedding=[1.0, 0.0])
+        retriever.add_document(RetrievalDocument("d2", "rock"), embedding=[0.0, 1.0])
+        actual = retriever.retrieve("cat", query_embedding=[0.0, 1.0], fusion_mode="blend", alpha=1.0, top_k=2)
+>       self.assertEqual([r.doc_id for r in actual], [r.doc_id for r in retriever.bm25.search("cat", top_k=2)])
+E       AssertionError: Lists differ: ['d1', 'd2'] != ['d1']
+E       
+E       First list contains 1 additional elements.
+E       First extra element 1:
+E       'd2'
+E       
+E       - ['d1', 'd2']
+E       + ['d1']
+
+tests/test_dense_retrieval_audit.py:68: AssertionError
+_ TestRetrievalStateAndRanking.test_rejected_dense_replacement_preserves_existing_record _
+
+self = <test_dense_retrieval_audit.TestRetrievalStateAndRanking testMethod=test_rejected_dense_replacement_preserves_existing_record>
+
+    def test_rejected_dense_replacement_preserves_existing_record(self):
+        idx = DenseEmbeddingIndex(dim=2, device=torch.device("cpu"))
+        idx.add_document(RetrievalDocument("d", "original"), embedding=[1.0, 0.0])
+        with self.assertRaises(ValueError):
+            idx.add_document(RetrievalDocument("d", "replaced"), embedding=[1.0, 2.0, 3.0])
+>       self.assertEqual(len(idx), 1)
+E       AssertionError: 0 != 1
+
+tests/test_dense_retrieval_audit.py:46: AssertionError
+_ TestRetrievalStateAndRanking.test_rejected_hybrid_insert_preserves_index_consistency _
+
+self = <test_dense_retrieval_audit.TestRetrievalStateAndRanking testMethod=test_rejected_hybrid_insert_preserves_index_consistency>
+
+    def test_rejected_hybrid_insert_preserves_index_consistency(self):
+        retriever = HybridRetriever(dense_index=DenseEmbeddingIndex(dim=2, device=torch.device("cpu")))
+        retriever.add_document(RetrievalDocument("d", "original"), embedding=[1.0, 0.0])
+        with self.assertRaises(ValueError):
+            retriever.add_document(RetrievalDocument("d", "replaced"), embedding=[1.0, 2.0, 3.0])
+>       self.assertEqual([len(retriever), len(retriever.bm25), len(retriever.dense)], [1, 1, 1])
+E       AssertionError: Lists differ: [1, 1, 0] != [1, 1, 1]
+E       
+E       First differing element 2:
+E       0
+E       1
+E       
+E       - [1, 1, 0]
+E       ?        ^
+E       
+E       + [1, 1, 1]
+E       ?        ^
+
+tests/test_dense_retrieval_audit.py:54: AssertionError
+____ TestRetrievalStateAndRanking.test_rrf_respects_explicit_zero_smoothing ____
+
+self = <test_dense_retrieval_audit.TestRetrievalStateAndRanking testMethod=test_rrf_respects_explicit_zero_smoothing>
+
+    def test_rrf_respects_explicit_zero_smoothing(self):
+        retriever = HybridRetriever(dense_index=DenseEmbeddingIndex(dim=2, device=torch.device("cpu")))
+        retriever.add_document(RetrievalDocument("d", "relevant"), embedding=[1.0, 0.0])
+        score = retriever.retrieve("relevant", query_embedding=[1.0, 0.0], k_rrf=0)[0].score
+>       self.assertAlmostEqual(score, 2.0) # 1/(0+1) + 1/(0+1)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: 0.03278688524590164 != 2.0 within 7 places (1.9672131147540983 difference)
+
+tests/test_dense_retrieval_audit.py:61: AssertionError
+=============================== warnings summary ===============================
+../../../../..<python>/lib/python3.12/site-packages/anyio/pytest_plugin.py:14
+  <python>/lib/python3.12/site-packages/anyio/pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+../../scanvik-test-deps/urllib3/contrib/socks.py:50
+  <workspace>/scanvik-test-deps/urllib3/contrib/socks.py:50: DependencyWarning: SOCKS support in urllib3 requires the installation of optional dependencies: specifically, PySocks.  For more information, see https://urllib3.readthedocs.io/en/latest/advanced-usage.html#socks-proxies
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_citation_not_shared_with_previous_sentence
+SUBFAILED(mask=(False, False, True), ids=(1, 3)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, False, True), ids=(2, 3)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, False, True), ids=(3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, False, True), ids=(1, 2, 3)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, False, True), ids=(1, 3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, False, True), ids=(2, 3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, False, True), ids=(1, 2, 3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, True, False), ids=(1, 2)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, True, False), ids=(2, 3)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, True, False), ids=(2, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, True, False), ids=(1, 2, 3)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, True, False), ids=(1, 2, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, True, False), ids=(2, 3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, True, False), ids=(1, 2, 3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, True, True), ids=(1, 2)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, True, True), ids=(1, 3)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, True, True), ids=(2, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, True, True), ids=(3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, True, True), ids=(1, 2, 3)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, True, True), ids=(1, 2, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, True, True), ids=(1, 3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, True, True), ids=(2, 3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(False, True, True), ids=(1, 2, 3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, False, False), ids=(1, 2)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, False, False), ids=(1, 3)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, False, False), ids=(1, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, False, False), ids=(1, 2, 3)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, False, False), ids=(1, 2, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, False, False), ids=(1, 3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, False, False), ids=(1, 2, 3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, False, True), ids=(1, 2)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, False, True), ids=(1, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, False, True), ids=(2, 3)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, False, True), ids=(3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, False, True), ids=(1, 2, 3)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, False, True), ids=(1, 2, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, False, True), ids=(1, 3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, False, True), ids=(2, 3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, False, True), ids=(1, 2, 3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, True, False), ids=(1, 3)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, True, False), ids=(1, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, True, False), ids=(2, 3)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, True, False), ids=(2, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, True, False), ids=(1, 2, 3)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, True, False), ids=(1, 2, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, True, False), ids=(1, 3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, True, False), ids=(2, 3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, True, False), ids=(1, 2, 3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, True, True), ids=(1, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, True, True), ids=(2, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, True, True), ids=(3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, True, True), ids=(1, 2, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, True, True), ids=(1, 3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, True, True), ids=(2, 3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+SUBFAILED(mask=(True, True, True), ids=(1, 2, 3, 4)) tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_grouped_reference_metrics_exhaustive_finite_domain
+FAILED tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_markdown_links_are_single_reference_and_not_sentence_boundaries
+FAILED tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_multiple_ids_are_scored_individually
+FAILED tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_numeric_reference_identity_is_exact
+FAILED tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_sentence_spans_preserve_offsets_and_original_abbreviations
+SUBFAILED(text='Dr. Ada recorded a result [1]. Data [2] remains valid.') tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_span_ownership_exhaustive_abbreviation_and_link_forms
+SUBFAILED(text='Dr. Ada recorded a result [1]. Data [Source B] remains valid.') tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_span_ownership_exhaustive_abbreviation_and_link_forms
+SUBFAILED(text='Dr. Ada recorded a result [1]. Data [Next](https://example.org/b?x=1) remains valid.') tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_span_ownership_exhaustive_abbreviation_and_link_forms
+SUBFAILED(text='Dr. Ada recorded a result [Report](https://example.org/a). Data [2] remains valid.') tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_span_ownership_exhaustive_abbreviation_and_link_forms
+SUBFAILED(text='Dr. Ada recorded a result [Report](https://example.org/a). Data [Source B] remains valid.') tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_span_ownership_exhaustive_abbreviation_and_link_forms
+SUBFAILED(text='Dr. Ada recorded a result [Report](https://example.org/a). Data [Next](https://example.org/b?x=1) remains valid.') tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_span_ownership_exhaustive_abbreviation_and_link_forms
+SUBFAILED(text='As Ada stated, e.g. recorded a result [1]. Data [2] remains valid.') tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_span_ownership_exhaustive_abbreviation_and_link_forms
+SUBFAILED(text='As Ada stated, e.g. recorded a result [1]. Data [Source B] remains valid.') tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_span_ownership_exhaustive_abbreviation_and_link_forms
+SUBFAILED(text='As Ada stated, e.g. recorded a result [1]. Data [Next](https://example.org/b?x=1) remains valid.') tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_span_ownership_exhaustive_abbreviation_and_link_forms
+SUBFAILED(text='As Ada stated, e.g. recorded a result [Report](https://example.org/a). Data [2] remains valid.') tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_span_ownership_exhaustive_abbreviation_and_link_forms
+SUBFAILED(text='As Ada stated, e.g. recorded a result [Report](https://example.org/a). Data [Source B] remains valid.') tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_span_ownership_exhaustive_abbreviation_and_link_forms
+SUBFAILED(text='As Ada stated, e.g. recorded a result [Report](https://example.org/a). Data [Next](https://example.org/b?x=1) remains valid.') tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_span_ownership_exhaustive_abbreviation_and_link_forms
+SUBFAILED(text='Ada measured 2.5 recorded a result [1]. Data [2] remains valid.') tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_span_ownership_exhaustive_abbreviation_and_link_forms
+SUBFAILED(text='Ada measured 2.5 recorded a result [1]. Data [Source B] remains valid.') tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_span_ownership_exhaustive_abbreviation_and_link_forms
+SUBFAILED(text='Ada measured 2.5 recorded a result [1]. Data [Next](https://example.org/b?x=1) remains valid.') tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_span_ownership_exhaustive_abbreviation_and_link_forms
+SUBFAILED(text='Ada measured 2.5 recorded a result [Report](https://example.org/a). Data [2] remains valid.') tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_span_ownership_exhaustive_abbreviation_and_link_forms
+SUBFAILED(text='Ada measured 2.5 recorded a result [Report](https://example.org/a). Data [Source B] remains valid.') tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_span_ownership_exhaustive_abbreviation_and_link_forms
+SUBFAILED(text='Ada measured 2.5 recorded a result [Report](https://example.org/a). Data [Next](https://example.org/b?x=1) remains valid.') tests/test_retrieval_audit_correctness.py::TestCitationAttribution::test_span_ownership_exhaustive_abbreviation_and_link_forms
+FAILED tests/test_retrieval_audit_correctness.py::TestSearchResultAttribution::test_missing_snippet_does_not_capture_the_next_result
+FAILED tests/test_retrieval_audit_correctness.py::TestSearchResultAttribution::test_title_url_and_snippet_stay_in_same_result
+SUBFAILED(scale=1e-30) tests/test_dense_retrieval_audit.py::TestDenseNumericalContracts::test_cosine_is_invariant_to_finite_positive_scaling
+SUBFAILED(scale=1e+30) tests/test_dense_retrieval_audit.py::TestDenseNumericalContracts::test_cosine_is_invariant_to_finite_positive_scaling
+FAILED tests/test_dense_retrieval_audit.py::TestDenseNumericalContracts::test_cosine_matches_float64_reference_on_extreme_vectors
+SUBFAILED(type=<class 'numpy.ndarray'>) tests/test_dense_retrieval_audit.py::TestDenseNumericalContracts::test_one_dimensional_embedding_representations_are_equivalent
+SUBFAILED(type=<class 'torch.Tensor'>) tests/test_dense_retrieval_audit.py::TestDenseNumericalContracts::test_one_dimensional_embedding_representations_are_equivalent
+FAILED tests/test_dense_retrieval_audit.py::TestRetrievalStateAndRanking::test_pure_lexical_blending_has_no_zero_weight_dense_candidates
+FAILED tests/test_dense_retrieval_audit.py::TestRetrievalStateAndRanking::test_rejected_dense_replacement_preserves_existing_record
+FAILED tests/test_dense_retrieval_audit.py::TestRetrievalStateAndRanking::test_rejected_hybrid_insert_preserves_index_consistency
+FAILED tests/test_dense_retrieval_audit.py::TestRetrievalStateAndRanking::test_rrf_respects_explicit_zero_smoothing
+89 failed, 65 passed, 2 warnings, 67 subtests passed in 3.22s

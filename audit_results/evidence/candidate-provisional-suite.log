@@ -1,0 +1,68 @@
+<workspace>/scanvik-test-deps/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+................................................. [ 17%]
+.F...................................................................... [ 43%]
+........................................................................ [ 68%]
+........................................................................ [ 94%]
+................                                                               [100%]
+=================================== FAILURES ===================================
+_ TestLiveLearningAPI.test_extract_fallback_selects_relevant_sentence_from_lower_ranked_source _
+
+self = <test_live_learning_api.TestLiveLearningAPI testMethod=test_extract_fallback_selects_relevant_sentence_from_lower_ranked_source>
+
+    def test_extract_fallback_selects_relevant_sentence_from_lower_ranked_source(self):
+        evidence = [
+            SearchResult(
+                doc_id="related-paper",
+                score=0.9,
+                text="# Abstract\nThis paper discusses a related preference learning approach.",
+            ),
+            SearchResult(
+                doc_id="foundational-dpo-paper",
+                score=0.7,
+                text=(
+                    "# Abstract\nDirect Preference Optimization eliminates the need "
+                    "for a separate reward model by directly optimizing the policy on "
+                    "preference data."
+                ),
+            ),
+        ]
+    
+        response = ContinualLearningOrchestrator._extractive_fallback(
+            "How does Direct Preference Optimization eliminate the reward model?",
+            evidence,
+        )
+    
+        self.assertEqual(
+            response,
+            "Direct Preference Optimization eliminates the need for a separate reward model by directly optimizing the policy on preference data. [2]",
+        )
+        metrics = CitationVerifier().verify_response(
+            response=response,
+            ground_truth_context=" ".join(result.text for result in evidence),
+            reference_documents={
+                str(index): result.text
+                for index, result in enumerate(evidence, start=1)
+            },
+        )
+>       self.assertEqual(metrics.valid_citations, 1)
+E       AssertionError: 0 != 1
+
+tests/test_live_learning_api.py:256: AssertionError
+----------------------------- Captured stderr call -----------------------------
+2026-12-26 05:47:19.271 -03:00 | INFO     | evaluation.citation_verifier:verify_response:474 - Citation Evaluation: Precision=0.00%, Recall=0.00%, F1=0.00%, Faithfulness=100.00% | Factual Claims: 1, Citations: 0/0 valid.
+=============================== warnings summary ===============================
+../../scanvik-test-deps/urllib3/contrib/socks.py:50
+  <workspace>/scanvik-test-deps/urllib3/contrib/socks.py:50: DependencyWarning: SOCKS support in urllib3 requires the installation of optional dependencies: specifically, PySocks.  For more information, see https://urllib3.readthedocs.io/en/latest/advanced-usage.html#socks-proxies
+    warnings.warn(
+
+../../../../..<python>/lib/python3.12/site-packages/fastapi/testclient.py:1
+  <python>/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_live_learning_api.py::TestLiveLearningAPI::test_extract_fallback_selects_relevant_sentence_from_lower_ranked_source
+1 failed, 280 passed, 1 deselected, 2 warnings, 161 subtests passed in 42.03s

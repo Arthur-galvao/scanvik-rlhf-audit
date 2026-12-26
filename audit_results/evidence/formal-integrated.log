@@ -1,0 +1,72 @@
+==== data_invariant_models.py ====
+partition: fallback feasible unsat 
+partition: nonempty both, conservation unsat 
+baseline: singleton overlap sat [singleton_anchor = True]
+partition: slice identity exclusive unsat 
+baseline: suppressed valid n-grams sat [ngram_length = 2, text_length = 2]
+candidate: positive denominator unsat 
+baseline: first threshold is not max sat [sim_a = 0, sim_b = 1, threshold = 0]
+candidate: max upper bound and attained unsat 
+baseline: failed append diverges sat [mem_after = 1,
+ mem = 0,
+ io_success = False,
+ disk = 0,
+ disk_after = 0]
+candidate: append count agreement unsat 
+baseline: failed clear diverges sat [disk_after = 1,
+ mem = 1,
+ io_success = False,
+ disk = 1,
+ mem_after = 0]
+candidate: clear count agreement unsat 
+baseline: broken boundary sat [old_ends_newline = False, separator_added = False]
+candidate: boundary model unsat 
+candidate: progress ranking unsat 
+==== citation_attribution_model.py ====
+Disjoint non-empty spans: exact ownership is unique; old tolerance has a witness.
+For groups of 1–4 references, component-wise count obeys bounds; old group count diverges for >1.
+Substring matching admits distinct reference IDs; equality excludes them.
+==== retrieval_contract_model.py ====
+Positive rescaling preserves normalized real-valued direction; extreme float32 behaviour tested separately.
+RRF smoothing k=0 valid for positive ranks; substitution with 60 changes the score.
+In presence/absence abstraction, rejected replacement preserves state only when validation precedes removal.
+==== audit_orchestration_contracts.py ====
+BUCKET bound invariant: unsat
+BUCKET charge cannot add credit: unsat
+BUCKET historical signed-cost witness: sat, witness=[rate = 0,
+ cost = -1,
+ elapsed = 0,
+ tokens_before = 2,
+ capacity = 2]
+BUCKET historical wall-regression witness: sat, witness=[rate = 1,
+ cost = 1,
+ elapsed = -10,
+ tokens_before = 1,
+ capacity = 2]
+PENDING conservation: unsat
+PENDING historical reset witness: sat, witness=[pending_start = 0, arrivals_after_start = 1]
+STALE promotion blocked after rollback: unsat
+STALE historical approval permits stale state: sat, witness=[current_epoch = 1,
+ baseline_epoch = 0,
+ gate_approves = True]
+CACHE scoped cardinality: unsat
+CACHE historical unscoped witness: sat, witness=[stored_k = 2, evidence_count = 2, requested_k = 1]
+CACHE scoped model/knowledge epoch: unsat
+CACHE bounded size: unsat
+CACHE historical zero-capacity pop: sat, witness=[cache_size = 0, entry_capacity = 0]
+==== lifecycle_modelcheck.py ====
+lifecycle fixed=False: reachable=10, deadlocks=[(2, 1)]
+  counterexample: query acquires reader -> query worker completes -> writer waits for reader
+lifecycle fixed=True: reachable=11, deadlocks=[]
+cache transition fixed=False: reachable=9, stale responses=2
+  counterexample: advance promotion -> admit query
+cache transition fixed=True: reachable=7, stale responses=0
+persistence fixed=False: 1024 transition prefixes, mismatches=256
+persistence fixed=True: 1024 transition prefixes, mismatches=0
+job submission fixed=False: two outcomes, mismatches=1
+job submission fixed=True: two outcomes, mismatches=0
+==== release_generation_modelcheck.py ====
+score witness (tenths): [anchor = 48, candidate = 46, old = 38]
+unguarded: traces=40, obsolete approvals=39; version/identity ABA count=13; example=[('promote_v2',)]
+version_only: traces=40, obsolete approvals=13; version/identity ABA count=13; example=[('promote_v2',)]
+generation: traces=40, obsolete approvals=0; version/identity ABA count=0; example=[]

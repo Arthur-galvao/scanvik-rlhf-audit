@@ -1,0 +1,3219 @@
+diff --git a/apps/learning_jobs.py b/apps/learning_jobs.py
+index 7a55a58b6107380a60f1f9cc953a134fc1633c56..2627b5f96c5e1ee0adc94be1dd3c2d94dc88d383 100644
+--- a/apps/learning_jobs.py
++++ b/apps/learning_jobs.py
+@@ -6,6 +6,8 @@ from concurrent.futures import Future, ThreadPoolExecutor
+ from typing import Any
+ from uuid import uuid4
+ 
++from apps.serving_manager import StaleModelApprovalError
++
+ 
+ class LearningJobManager:
+     """Run one training job at a time and expose durable-for-process status snapshots."""
+@@ -28,7 +30,14 @@ class LearningJobManager:
+             job_id = uuid4().hex
+             self._active_job_id = job_id
+             self._jobs[job_id] = {"job_id": job_id, "status": "QUEUED"}
+-            self._future = self._executor.submit(self._run, job_id, worker, on_approved)
++            try:
++                self._future = self._executor.submit(self._run, job_id, worker, on_approved)
++            except BaseException:
++                # Submission did not return a future: release the reservation and
++                # do not expose an orphan QUEUED job with no worker.
++                self._jobs.pop(job_id, None)
++                self._active_job_id = None
++                raise
+             return job_id, True
+ 
+     def _run(
+@@ -45,8 +54,19 @@ class LearningJobManager:
+                 model_tag = result.get("ollama_model")
+                 if not model_tag:
+                     raise RuntimeError("Approved training result did not include an Ollama model tag.")
+-                result["model_version"] = on_approved(model_tag)
+-                status = "PROMOTED"
++                try:
++                    result["model_version"] = on_approved(model_tag)
++                    status = "PROMOTED"
++                except StaleModelApprovalError:
++                    # A gate approval is relative to the baseline snapshot.
++                    # Do not apply it over a different serving generation.
++                    result = {
++                        **result,
++                        "status": "BLOCKED",
++                        "reason": "STALE_BASELINE",
++                        "previous_approval": "APPROVED",
++                    }
++                    status = "BLOCKED"
+             elif result.get("status") == "BLOCKED":
+                 status = "BLOCKED"
+             else:
+diff --git a/apps/live_knowledge.py b/apps/live_knowledge.py
+index 7e142e1d31d9a51d0326d8ace8aa728224c1c006..5a08b6a110fb0f3e38edb1c1f4472536c2467a44 100644
+--- a/apps/live_knowledge.py
++++ b/apps/live_knowledge.py
+@@ -11,9 +11,9 @@ from core.schemas import ScrapedDocumentSchema
+ from curation.cluster import ClusterDeduplicator
+ from curation.orchestrator import DEFAULT_ANCHOR_BASELINE
+ from curation.pipeline import CurationPipeline
+-from curation.replay_buffer import ExperienceReplayBuffer
++from curation.replay_buffer import ExperienceReplayBuffer, ReplaySample
+ from evaluation.benchmark_suite import GoldenBenchmarkSuite
+-from ingestion.provenance import ProvenanceLogger
++from ingestion.provenance import ProvenanceLogger, append_jsonl_record
+ from ingestion.router import IngestionRouter
+ from retrieval.hybrid import HybridRetriever
+ from retrieval.schemas import RetrievalDocument
+@@ -45,11 +45,20 @@ class LiveKnowledgeService:
+         if not self.corpus_path.exists():
+             return
+         loaded = 0
+-        with self.corpus_path.open(encoding="utf-8") as corpus_file:
+-            for line in corpus_file:
++        with self.corpus_path.open("rb") as corpus_file:
++            for line_number, line in enumerate(corpus_file, 1):
+                 if not line.strip():
+                     continue
+-                item = json.loads(line)
++                try:
++                    item = json.loads(line)
++                    if not isinstance(item, dict) or any(
++                        not isinstance(item.get(key), str) or not item[key]
++                        for key in ("sha256_hash", "text", "url")
++                    ):
++                        raise ValueError("missing or invalid corpus fields")
++                except ValueError as exc:
++                    logger.warning(f"Skipping malformed knowledge corpus row {line_number}: {exc}")
++                    continue
+                 document = RetrievalDocument(
+                     doc_id=item["sha256_hash"],
+                     text=item["text"],
+@@ -65,7 +74,13 @@ class LiveKnowledgeService:
+                     )
+                 )
+                 self.retriever.add_document(document)
+-                self.replay_buffer.add_web_data([item["text"]])
++                self.replay_buffer.add_web_sample(
++                    ReplaySample(
++                        text=item["text"],
++                        doc_id=item["sha256_hash"],
++                        url=item["url"],
++                    )
++                )
+                 loaded += 1
+         logger.info(f"Loaded {loaded} persistent knowledge documents from {self.corpus_path}")
+ 
+@@ -110,8 +125,7 @@ class LiveKnowledgeService:
+                     "sha256_hash": document.sha256_hash,
+                 }
+                 self.corpus_path.parent.mkdir(parents=True, exist_ok=True)
+-                with self.corpus_path.open("a", encoding="utf-8") as corpus_file:
+-                    corpus_file.write(json.dumps(record, ensure_ascii=False) + "\n")
++                append_jsonl_record(self.corpus_path, json.dumps(record, ensure_ascii=False))
+                 self.retriever.add_document(
+                     RetrievalDocument(
+                         doc_id=document.sha256_hash,
+diff --git a/apps/server.py b/apps/server.py
+index 599fe3474d6084405d359c0310e1de9ec3911b62..c1b880571b2fa3b2dbbcfe14d1654feb976cf505 100644
+--- a/apps/server.py
++++ b/apps/server.py
+@@ -1,5 +1,7 @@
+ import os
+ import re
++import threading
++from contextlib import ExitStack
+ from functools import partial
+ from typing import Any
+ 
+@@ -82,17 +84,38 @@ def create_app(
+         jobs = LearningJobManager()
+     use_ollama_backend = is_default_app
+ 
+-    def promote_ollama_candidate(model_tag: str) -> int:
+-        version = mgr.promote_candidate(candidate_model=model_tag)
+-        orch.active_model = model_tag
+-        orch.model_version = version
+-        orch.semantic_cache.clear()
+-        return version
++    # Serialize gateway model transitions with admission of new readers. Existing
++    # readers finish without this lock, allowing a waiting writer to make progress.
++    transition_lock = threading.Lock()
++
++    def publish_model(
++        model_tag: Any,
++        version: int | None = None,
++        expected_generation: int | None = None,
++    ) -> int:
++        with transition_lock:
++            new_version = mgr.promote_candidate(
++                candidate_model=model_tag,
++                new_version=version,
++                expected_generation=expected_generation,
++            )
++            orch.active_model = model_tag
++            orch.model_version = new_version
++            orch.semantic_cache.clear()
++            return new_version
++
++    def rollback_serving() -> int:
++        with transition_lock:
++            version = mgr.rollback_to_anchor()
++            orch.active_model = mgr.anchor_model
++            orch.model_version = version
++            orch.semantic_cache.clear()
++            return version
+ 
+     def submit_training_job() -> tuple[str, bool]:
+         if worker is None or jobs is None:
+             raise RuntimeError("The Hugging Face training worker is not configured.")
+-        active_model = mgr.get_active_model()
++        active_model, generation = mgr.get_generation_snapshot()
+         if isinstance(active_model, str):
+             train = partial(
+                 worker.train_evaluate_and_package,
+@@ -104,7 +127,7 @@ def create_app(
+             )
+         else:
+             train = worker.train_evaluate_and_package
+-        return jobs.submit(train, promote_ollama_candidate)
++        return jobs.submit(train, partial(publish_model, expected_generation=generation))
+ 
+     def generate_with_ollama(query: str, evidence: list, model: str) -> str:
+         context = "\n\n".join(
+@@ -147,6 +170,33 @@ def create_app(
+             raise RuntimeError("Ollama returned an empty answer.")
+         return answer
+ 
++    def query_with_model(req: QueryRequest) -> tuple[dict[str, Any], int]:
++        # Reader acquisition and release must occur in the same worker thread.
++        # Do not hold synchronous conditions across an event-loop await.
++        with ExitStack() as stack:
++            with transition_lock:
++                active_model = stack.enter_context(mgr.read_context())
++                model_version = mgr.model_version
++            result = orch.process_query(
++                query=req.query,
++                top_k=req.top_k,
++                active_model=active_model,
++                generator_fn=(
++                    generate_with_ollama
++                    if (
++                        isinstance(active_model, str)
++                        and (
++                            use_ollama_backend
++                            or active_model
++                            in {settings.DEFAULT_MODEL, settings.FALLBACK_MODEL}
++                            or active_model.startswith("rlhf-candidate-")
++                        )
++                    )
++                    else None
++                ),
++            )
++            return result, model_version
++
+     @app.get("/health")
+     async def health_check():
+         return {
+@@ -189,29 +239,9 @@ def create_app(
+                     and jobs is not None
+                     and jobs.active_job_id() is None
+                 )
+-            with mgr.read_context() as active_model:
+-                model_version = mgr.model_version
+-                result = await run_in_threadpool(
+-                    orch.process_query,
+-                    query=req.query,
+-                    top_k=req.top_k,
+-                    active_model=active_model,
+-                    generator_fn=(
+-                        generate_with_ollama
+-                        if (
+-                            isinstance(active_model, str)
+-                            and (
+-                                use_ollama_backend
+-                                or active_model
+-                                in {settings.DEFAULT_MODEL, settings.FALLBACK_MODEL}
+-                                or active_model.startswith("rlhf-candidate-")
+-                            )
+-                        )
+-                        else None
+-                    ),
+-                )
++            result, model_version = await run_in_threadpool(query_with_model, req)
+             if should_train:
+-                learning_job_id, _ = submit_training_job()
++                learning_job_id, _ = await run_in_threadpool(submit_training_job)
+             result["model_version"] = model_version
+             result["learning_job_id"] = learning_job_id
+             result["research"] = collection
+@@ -242,7 +272,7 @@ def create_app(
+                     "model_version": mgr.model_version,
+                 }
+             try:
+-                job_id, created = submit_training_job()
++                job_id, created = await run_in_threadpool(submit_training_job)
+                 return {
+                     "status": "QUEUED" if created else "ALREADY_RUNNING",
+                     "job_id": job_id,
+@@ -257,12 +287,11 @@ def create_app(
+                 force=req.force,
+             )
+             if report.get("status") == "PROMOTED":
+-                mgr.promote_candidate(
+-                    candidate_model=orch.active_model,
+-                    new_version=orch.model_version,
++                await run_in_threadpool(
++                    publish_model, orch.active_model, orch.model_version
+                 )
+             elif report.get("status") == "ROLLED_BACK":
+-                mgr.rollback_to_anchor()
++                await run_in_threadpool(rollback_serving)
+             return report
+         except Exception as e:
+             raise HTTPException(status_code=500, detail=str(e)) from e
+@@ -285,10 +314,7 @@ def create_app(
+                 detail="No trained candidate model is available to promote.",
+             )
+         try:
+-            new_v = mgr.promote_candidate(candidate_model=cand, new_version=req.version)
+-            orch.active_model = cand
+-            orch.model_version = new_v
+-            orch.semantic_cache.clear()
++            new_v = await run_in_threadpool(publish_model, cand, req.version)
+             return {
+                 "status": "PROMOTED",
+                 "new_version": new_v,
+@@ -300,10 +326,7 @@ def create_app(
+     @app.post("/models/rollback")
+     async def rollback_model():
+         try:
+-            new_v = mgr.rollback_to_anchor()
+-            orch.active_model = mgr.anchor_model
+-            orch.model_version = new_v
+-            orch.semantic_cache.clear()
++            new_v = await run_in_threadpool(rollback_serving)
+             return {
+                 "status": "ROLLED_BACK",
+                 "model_version": new_v,
+diff --git a/apps/serving_manager.py b/apps/serving_manager.py
+index 17d3e36b703d7a446fde3f3b07232e2847a7248e..58d69330526c7eb0d3229351fa9c25c988fbc674 100644
+--- a/apps/serving_manager.py
++++ b/apps/serving_manager.py
+@@ -5,6 +5,10 @@ import time
+ from typing import Any, Dict, Generator, Optional
+ 
+ 
++class StaleModelApprovalError(RuntimeError):
++    """The model serving generation changed after a candidate was evaluated."""
++
++
+ class ModelServingManager:
+     """Thread-safe model serving manager with zero-downtime atomic pointer swapping.
+ 
+@@ -66,10 +70,16 @@ class ModelServingManager:
+         with self._lock:
+             return self.active_model
+ 
++    def get_generation_snapshot(self) -> tuple[Any, int]:
++        """Snapshot model reference and a monotonic serving-generation token."""
++        with self.read_context() as active_model:
++            return active_model, self.total_promotions + self.total_rollbacks
++
+     def promote_candidate(
+         self,
+         candidate_model: Any,
+         new_version: Optional[int] = None,
++        expected_generation: Optional[int] = None,
+     ) -> int:
+         """Atomically hot-swap active model with candidate model under exclusive write lock.
+ 
+@@ -83,6 +93,11 @@ class ModelServingManager:
+             self._writing = True
+ 
+         try:
++            if (
++                expected_generation is not None
++                and expected_generation != self.total_promotions + self.total_rollbacks
++            ):
++                raise StaleModelApprovalError("Serving model changed since candidate evaluation")
+             self.candidate_model = candidate_model
+             self.active_model = candidate_model
+             if new_version is not None:
+diff --git a/audit/data_invariant_models.py b/audit/data_invariant_models.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..97cecd9d436ee3415a2e8c7a352746fac63e99e5
+--- /dev/null
++++ b/audit/data_invariant_models.py
+@@ -0,0 +1,77 @@
++"""Abstract Z3 proof obligations, not whole-program verification.
++
++The models encode integer partition sizes and known I/O success/failure transitions.
++Run separately with z3-solver installed; integration is checked by the regression tests.
++"""
++from z3 import And, Bool, If, Int, Not, Or, Solver, sat, unsat
++
++def check(label, assumptions, violation, expected):
++    s=Solver()
++    s.add(*assumptions, violation)
++    result=s.check()
++    assert result==expected, (label,result)
++    print(label, result, s.model() if result==sat else "")
++
++# Partition abstract domain: arbitrary pool sizes and admissible integer cuts.
++a,w,ta,tw=map(Int,("anchor_docs","web_docs","train_anchor","train_web"))
++def legal_cut(n,t):
++    return And(n>=0, If(n<=1,t==n,And(t>=1,t<n)))
++valid=[a+w>=2,legal_cut(a,ta),legal_cut(w,tw)]
++# Else no val implies one anchor and one web singleton. Fallback moves one web.
++move=If(a-ta+w-tw==0,1,0)
++train=ta+tw-move
++valid_count=a-ta+w-tw+move
++check("partition: fallback feasible",valid,And(move==1,tw<1),unsat)
++check("partition: nonempty both, conservation",valid,Or(train<1,valid_count<1,train+valid_count!=a+w),unsat)
++single_anchor=Bool("singleton_anchor")
++# Baseline duplicates a singleton into both split membership bitsets.
++check("baseline: singleton overlap",[single_anchor],And(single_anchor,single_anchor),sat)
++# Candidate slices have exclusive membership in each stratum except fallback moves one.
++idx,cut,n=map(Int,("doc_index","cut","pool_size"))
++check("partition: slice identity exclusive",[idx>=0,idx<n,cut>=0,cut<=n],And(idx<cut,idx>=cut),unsat)
++
++# When n-grams exist there must be a positive denominator; old guard can suppress it.
++n_len,size=map(Int,("ngram_length","text_length"))
++total=size-n_len+1
++check("baseline: suppressed valid n-grams",[n_len>=1,size>=n_len],And(total>0,total<n_len),sat)
++check("candidate: positive denominator",[n_len>=1,size>=n_len],total<=0,unsat)
++
++# Max contract across two enumerated LSH candidates; general finite max follows by induction.
++x,y,threshold=map(Int,("sim_a","sim_b","threshold"))
++score_domain=[x>=0,y>=0,x<=100,y<=100,threshold>=0,threshold<=100]
++old=If(x>=threshold,x,If(y>x,y,x))
++new=If(x>=y,x,y)
++check("baseline: first threshold is not max",score_domain,old<new,sat)
++check("candidate: max upper bound and attained",score_domain,Or(new<x,new<y,And(new!=x,new!=y)),unsat)
++
++# I/O state-transition abstraction with distinct durable/memory counts.
++# Assumptions: one instance, no concurrent external changes, failed I/O occurs
++# BEFORE the durable write, no crashes/torn writes/fsync/timing guarantee.
++mem,disk,mem_after,disk_after=map(Int,("mem","disk","mem_after","disk_after"))
++ok=Bool("io_success")
++prior=[mem>=0,disk>=0,mem==disk]
++append_disk=disk_after==If(ok,disk+1,disk)
++append_old=mem_after==mem+1
++append_new=mem_after==If(ok,mem+1,mem)
++check("baseline: failed append diverges",prior+[Not(ok),append_disk,append_old],mem_after!=disk_after,sat)
++check("candidate: append count agreement",prior+[append_disk,append_new],mem_after!=disk_after,unsat)
++clear_disk=disk_after==If(ok,0,disk)
++clear_old=mem_after==0
++clear_new=mem_after==If(ok,0,mem)
++check("baseline: failed clear diverges",prior+[mem>0,Not(ok),clear_disk,clear_old],mem_after!=disk_after,sat)
++check("candidate: clear count agreement",prior+[clear_disk,clear_new],mem_after!=disk_after,unsat)
++
++# Finite prefix abstraction: confirmed writes must introduce a record boundary.
++# The concrete tests exercise real files with both ASCII and invalid UTF-8 tails.
++old_ends_newline=Bool("old_ends_newline")
++needs_separator=Not(old_ends_newline)
++separator=Bool("separator_added")
++check("baseline: broken boundary",[Not(old_ends_newline),Not(separator)],Not(Or(old_ends_newline,separator)),sat)
++check("candidate: boundary model",[separator==needs_separator],Not(Or(old_ends_newline,separator)),unsat)
++
++# Deterministic encoding and positive budget: each iteration adds at least one
++# token after encodable-document filtering, so the nonnegative distance to
++# budget strictly decreases (or the budget is reached).
++remaining,advance=map(Int,("remaining","advance"))
++after=If(remaining-advance<0,0,remaining-advance)
++check("candidate: progress ranking",[remaining>0,advance>=1],after>=remaining,unsat)
+diff --git a/curation/filters.py b/curation/filters.py
+index b666e1d2362224a1af688d622d9caefdb600f77d..194231919ce1922e1a49c7730b72cb1e8e836a76 100644
+--- a/curation/filters.py
++++ b/curation/filters.py
+@@ -128,7 +128,7 @@ class C4QualityFilter:
+         """Measure whether one character n-gram dominates the normalized text."""
+         normalized = re.sub(r"\s+", "", text.lower())
+         total_ngrams = len(normalized) - n + 1
+-        if total_ngrams < n:
++        if total_ngrams <= 0:
+             return 0.0
+ 
+         counts: dict[str, int] = {}
+diff --git a/curation/minhash_lsh.py b/curation/minhash_lsh.py
+index 206a88fe978be2f6b731771694d7a24e8346480d..360d8c467dcbc7245e36a7808c4cef95365f9fe3 100644
+--- a/curation/minhash_lsh.py
++++ b/curation/minhash_lsh.py
+@@ -114,7 +114,7 @@ class MinHashLSH:
+         max_sim = 0.0
+         best_match = None
+ 
+-        for doc_id in candidates:
++        for doc_id in sorted(candidates):
+             cand_sig = self.signatures.get(doc_id)
+             if cand_sig is None:
+                 continue
+@@ -123,14 +123,25 @@ class MinHashLSH:
+                 max_sim = sim
+                 best_match = doc_id
+ 
+-            if max_sim >= thresh:
+-                return True, max_sim, best_match
++            if max_sim == 1.0:
++                break
+ 
+         return (max_sim >= thresh), max_sim, best_match
+ 
+     def index(self, doc_id: str, signature: list[int]) -> None:
+         """Register document signature into LSH hash tables."""
+-        self.signatures[doc_id] = signature
++        previous = self.signatures.get(doc_id)
++        if previous is not None:
++            for band_idx in range(self.num_bands):
++                start = band_idx * self.rows_per_band
++                end = start + self.rows_per_band
++                key = (band_idx, self._hash_band(previous[start:end]))
++                bucket = self.buckets.get(key)
++                if bucket is not None:
++                    self.buckets[key] = [item for item in bucket if item != doc_id]
++                    if not self.buckets[key]:
++                        del self.buckets[key]
++        self.signatures[doc_id] = list(signature)
+ 
+         for band_idx in range(self.num_bands):
+             start = band_idx * self.rows_per_band
+diff --git a/curation/orchestrator.py b/curation/orchestrator.py
+index c3eeca9445a074550d6d361c5d09ab29addc6c6a..b86cf6620dc7f3aa768106f5bf50dc53c9cdf344 100644
+--- a/curation/orchestrator.py
++++ b/curation/orchestrator.py
+@@ -48,7 +48,7 @@ class ContinualDataOrchestrator:
+         self.router = router or IngestionRouter()
+         self.curation = curation_pipeline or CurationPipeline()
+         self.cluster_dedup = cluster_deduplicator or ClusterDeduplicator()
+-        self.replay = replay_buffer or ExperienceReplayBuffer(anchor_ratio=0.70)
++        self.replay = replay_buffer if replay_buffer is not None else ExperienceReplayBuffer(anchor_ratio=0.70)
+ 
+     async def ingest_curate_and_export(
+         self,
+diff --git a/curation/replay_buffer.py b/curation/replay_buffer.py
+index d28f399bd664ac6634e3b9f1a7508e65566b27ff..2bf8396ed5149dcdebc23189893f9bff68835a81 100644
+--- a/curation/replay_buffer.py
++++ b/curation/replay_buffer.py
+@@ -9,7 +9,9 @@ Prevents catastrophic forgetting and model collapse via:
+ """
+ 
+ from collections import Counter
++from copy import deepcopy
+ from dataclasses import dataclass, field
++import itertools
+ import math
+ from pathlib import Path
+ import random
+@@ -163,8 +165,9 @@ class ExperienceReplayBuffer:
+         """Add an immutable golden anchor sample to the buffer."""
+         if sample.text in self._seen_hashes:
+             return
+-        self._seen_hashes.add(sample.text)
++        sample = deepcopy(sample)
+         sample.source = "anchor"
++        self._seen_hashes.add(sample.text)
+         self.anchor_pool.append(sample)
+ 
+     def add_anchor_data(self, texts: List[str]) -> int:
+@@ -193,6 +196,7 @@ class ExperienceReplayBuffer:
+         if sample.text in self._seen_hashes:
+             return False
+ 
++        sample = deepcopy(sample)
+         sample.source = "web"
+         if self.guard_model_collapse:
+             is_safe, reason, metrics = self.collapse_guard.evaluate_text(sample.text)
+@@ -278,7 +282,7 @@ class ExperienceReplayBuffer:
+             batch.extend(sampled_web)
+ 
+         self.rng.shuffle(batch)
+-        return batch
++        return [deepcopy(sample) for sample in batch]
+ 
+     def get_stats(self) -> Dict[str, Any]:
+         """Return current buffer statistics, mixture ratios, and quarantine metrics."""
+@@ -310,45 +314,48 @@ class ExperienceReplayBuffer:
+     ) -> Tuple[Path, Path]:
+         """Interleave the replay corpus, tokenize, and export memory-mapped binary files for training.
+ 
+-        Enforces document-level partitioning before tokenization to prevent data leakage
+-        and sample-with-replacement cross-split contamination (Lee et al., ACL 2022).
++        Partitions exact document texts before sampling to prevent cross-split reuse
++        of the same text (not semantic deduplication). Requires a deterministic
++        tokenizer: each nonempty encoding advances the token budget.
+ 
+         Returns:
+             (train_bin_path: Path, val_bin_path: Path)
+         """
+-        out_path = Path(output_dir)
+-        out_path.mkdir(parents=True, exist_ok=True)
++        if not 0.0 < train_val_split < 1.0:
++            raise ValueError("train_val_split must be between 0 and 1")
++
++        # 1. Deduplicate candidate document texts across both strata.
++        unique_anchors: List[str] = list(dict.fromkeys(s.text for s in self.anchor_pool))
++        anchor_set = set(unique_anchors)
++        unique_web: List[str] = list(dict.fromkeys(
++            s.text for s in self.web_pool if s.text not in anchor_set
++        ))
++        if len(unique_anchors) + len(unique_web) < 2:
++            raise ValueError("At least two distinct documents are required for train/validation export.")
+ 
+         if tokenizer is None:
+-            anchor_sample = [s.text for s in self.anchor_pool[:20]]
+-            web_sample = [s.text for s in self.web_pool[:20]]
+-            all_text = " ".join(anchor_sample + web_sample)
+-            tokenizer = CharTokenizer(all_text)
++            # Build the complete character vocabulary without concatenating
++            # the full corpus into a potentially very large temporary string.
++            chars = {" "}
++            for doc in itertools.chain(unique_anchors, unique_web):
++                chars.update(doc)
++            tokenizer = CharTokenizer(sorted(chars))
++
++        # 2. Partition each stratum before any sampling. A singleton belongs to
++        # exactly one split; both strata cannot appear in both splits in that case.
++        def partition(docs: List[str]) -> Tuple[List[str], List[str]]:
++            if len(docs) < 2:
++                return docs[:], []
++            split = min(len(docs) - 1, max(1, int(len(docs) * train_val_split)))
++            return docs[:split], docs[split:]
++
++        train_anchors, val_anchors = partition(unique_anchors)
++        train_web, val_web = partition(unique_web)
++        if not val_anchors and not val_web:
++            # Two singleton strata: retain the anchor for training.
++            val_web.append(train_web.pop())
+ 
+-        # 1. Deduplicate candidate document texts
+-        unique_anchors: List[str] = list(dict.fromkeys(s.text for s in self.anchor_pool))
+-        unique_web: List[str] = list(dict.fromkeys(s.text for s in self.web_pool))
+-
+-        # 2. Document-level train/validation partition
+-        if len(unique_anchors) > 1:
+-            split_a = max(1, int(len(unique_anchors) * train_val_split))
+-            if split_a >= len(unique_anchors):
+-                split_a = len(unique_anchors) - 1
+-            train_anchors = unique_anchors[:split_a]
+-            val_anchors = unique_anchors[split_a:]
+-        else:
+-            train_anchors = unique_anchors
+-            val_anchors = unique_anchors
+-
+-        if len(unique_web) > 1:
+-            split_w = max(1, int(len(unique_web) * train_val_split))
+-            if split_w >= len(unique_web):
+-                split_w = len(unique_web) - 1
+-            train_web = unique_web[:split_w]
+-            val_web = unique_web[split_w:]
+-        else:
+-            train_web = unique_web
+-            val_web = unique_web
++        out_path = Path(output_dir)
+ 
+         target_train_tokens = max(16, int(target_tokens * train_val_split))
+         target_val_tokens = max(16, target_tokens - target_train_tokens)
+@@ -360,11 +367,15 @@ class ExperienceReplayBuffer:
+             token_budget: int,
+             seed: int = 42,
+         ) -> List[int]:
++            # Exclude documents that the supplied tokenizer cannot encode at all.
++            # Otherwise the while loop has no progress guarantee for empty encodings.
++            anchor_docs = [doc for doc in anchor_docs if tokenizer.encode(doc)]
++            web_docs = [doc for doc in web_docs if tokenizer.encode(doc)]
+             if not anchor_docs and not web_docs:
+-                return []
++                raise ValueError("Replay split contains no encodable documents")
+             rng = random.Random(seed)
+             collected_tokens: List[int] = []
+-            space_token = tokenizer.encode(" ")[0]
++            space_tokens = tokenizer.encode(" ")
+ 
+             while len(collected_tokens) < token_budget:
+                 draw_anchor = True
+@@ -379,7 +390,7 @@ class ExperienceReplayBuffer:
+                 encoded = tokenizer.encode(doc)
+                 if encoded:
+                     collected_tokens.extend(encoded)
+-                    collected_tokens.append(space_token)
++                    collected_tokens.extend(space_tokens)
+ 
+             return collected_tokens
+ 
+@@ -394,7 +405,7 @@ class ExperienceReplayBuffer:
+ 
+         logger.info(
+             f"ExperienceReplayBuffer: Exported {len(train_tokens):,} train tokens to {train_bin} "
+-            f"and {len(val_tokens):,} val tokens to {val_bin} (Zero-leakage document partition)"
++            f"and {len(val_tokens):,} val tokens to {val_bin} (Disjoint exact-document partition)"
+         )
+         return train_bin, val_bin
+ 
+@@ -403,6 +414,7 @@ class ExperienceReplayBuffer:
+         self.anchor_pool.clear()
+         self.web_pool.clear()
+         self.quarantine_pool.clear()
++        self._seen_hashes.clear()
+ 
+     def __len__(self) -> int:
+         return len(self.anchor_pool) + len(self.web_pool)
+diff --git a/evaluation/citation_verifier.py b/evaluation/citation_verifier.py
+index 8d094a825203b454c5f81ca8b12f58e8ce0df89d..f41b81519cae897ced69cb8ed6f589eb8485e502 100644
+--- a/evaluation/citation_verifier.py
++++ b/evaluation/citation_verifier.py
+@@ -222,28 +222,54 @@ class CitationVerifier:
+                 )
+             )
+ 
++        # A Markdown link is one citation; its bracketed label is not another tag.
++        markdown_spans = [(t.start_char, t.end_char) for t in tags if t.tag_type == "markdown_url"]
++        tags = [
++            t for t in tags
++            if t.tag_type == "markdown_url"
++            or not any(t.start_char < end and t.end_char > start for start, end in markdown_spans)
++        ]
+         tags.sort(key=lambda t: t.start_char)
+         return tags
+ 
+     def split_sentences_safely(self, text: str) -> list[tuple[str, int, int]]:
+         """Split text into sentences while protecting abbreviations and citations."""
+-        masked = text
+-        placeholders = {}
+-        for idx, abbr in enumerate(self.ABBREVIATIONS):
+-            token = f"__ABBR_{idx}__"
+-            placeholders[token] = abbr
+-            pattern = re.compile(re.escape(abbr), re.IGNORECASE)
+-            masked = pattern.sub(token, masked)
++        # Protect punctuation in-place (one character for one character) so
++        # match offsets always refer to the unmodified input.
++        masked = list(text)
++        citation_spans = [(t.start_char, t.end_char) for t in self.extract_citations(text)]
++        protected_spans = list(citation_spans)
++        for abbr in self.ABBREVIATIONS:
++            pattern = re.compile(r"(?<!\w)" + re.escape(abbr), re.IGNORECASE)
++            protected_spans.extend((m.start(), m.end()) for m in pattern.finditer(text))
++        protected_spans.extend((m.start(), m.end()) for m in re.finditer(r"(?<=\d)\.(?=\d)", text))
++        for start, end in protected_spans:
++            for pos in range(start, end):
++                if masked[pos] in ".!?\n":
++                    masked[pos] = "_"
+ 
+         sentence_spans = []
+         pattern = re.compile(r"([^.!?\n]+[.!?\n]*)", re.DOTALL)
+-        for match in pattern.finditer(masked):
+-            s_text = match.group(1).strip()
++        for match in pattern.finditer("".join(masked)):
++            s_text = text[match.start():match.end()].strip()
+             if not s_text:
+                 continue
+-            for token, abbr in placeholders.items():
+-                s_text = s_text.replace(token, abbr)
+-            sentence_spans.append((s_text, match.start(), match.end()))
++            start, end = match.span()
++            citations_here = [
++                (a, b) for a, b in citation_spans if start <= a < b <= end
++            ]
++            # A citation-only segment after sentence punctuation belongs to
++            # the preceding sentence. A segment with actual text owns its
++            # own citations, even when a citation comes first.
++            if sentence_spans and citations_here:
++                remaining = list(text[start:end])
++                for a, b in citations_here:
++                    remaining[a-start:b-start] = [" "] * (b-a)
++                if not "".join(remaining).strip(" \t\r\n.,;:!?"):
++                    _, previous_start, _ = sentence_spans[-1]
++                    sentence_spans[-1] = (text[previous_start:end].strip(), previous_start, end)
++                    continue
++            sentence_spans.append((s_text, start, end))
+ 
+         if not sentence_spans and text.strip():
+             sentence_spans = [(text.strip(), 0, len(text.strip()))]
+@@ -270,7 +296,7 @@ class CitationVerifier:
+             # Find all citations belonging to this sentence
+             s_citations = [
+                 c for c in raw_citations
+-                if c.start_char >= start_pos and c.end_char <= end_pos + 10
++                if c.start_char >= start_pos and c.end_char <= end_pos
+             ]
+ 
+             # Strip bracketed numeric and link citations from the claim
+@@ -372,16 +398,16 @@ class CitationVerifier:
+         claims = self.segment_claims(response)
+         doc_map = reference_documents or {}
+ 
+-        def get_context_for_citation(tag: CitationTag) -> str:
++        def get_context_for_citation(indices: list[str]) -> str:
+             if not doc_map:
+                 return ground_truth_context
+-            for idx in tag.normalized_indices:
++            for idx in indices:
+                 if idx in doc_map:
+                     return doc_map[idx]
+                 clean_idx = re.sub(r"[\[\(\]\)]", "", idx).strip().lower()
+                 for k, v in doc_map.items():
+                     k_clean = re.sub(r"[\[\(\]\)]", "", str(k)).strip().lower()
+-                    if clean_idx == k_clean or clean_idx in k_clean or k_clean in clean_idx:
++                    if clean_idx == k_clean:
+                         return v
+             return ""
+ 
+@@ -411,18 +437,28 @@ class CitationVerifier:
+             else:
+                 has_supporting_citation = False
+                 for cite in claim.citations:
+-                    num_indices = len(cite.normalized_indices)
+-                    total_citations_count += num_indices
+-                    cite_context = get_context_for_citation(cite)
+-                    is_cite_valid, _ = self.check_entailment(claim.clean_claim, cite_context)
+-
+-                    if is_cite_valid:
+-                        valid_citations_count += num_indices
+-                        has_supporting_citation = True
+-                        claim.supporting_citations.extend(cite.normalized_indices)
+-                    else:
+-                        hallucinated_citations.extend(cite.normalized_indices)
+-                        claim.unsupported_citations.extend(cite.normalized_indices)
++                    # A Markdown link has two lookup aliases (URL and title),
++                    # but is one reference. Numeric lists/ranges contain separate
++                    # references that each need an independent support check.
++                    groups = (
++                        [cite.normalized_indices] if cite.tag_type == "markdown_url"
++                        else [[idx] for idx in cite.normalized_indices]
++                    )
++                    for indices in groups:
++                        if not indices:
++                            continue
++                        total_citations_count += 1
++                        cite_context = get_context_for_citation(indices)
++                        is_cite_valid, _ = self.check_entailment(claim.clean_claim, cite_context)
++                        ref = indices[0]
++
++                        if is_cite_valid:
++                            valid_citations_count += 1
++                            has_supporting_citation = True
++                            claim.supporting_citations.append(ref)
++                        else:
++                            hallucinated_citations.append(ref)
++                            claim.unsupported_citations.append(ref)
+ 
+                 claim.supported_by_citations = has_supporting_citation
+                 if has_supporting_citation:
+diff --git a/evaluation/rollback_orchestrator.py b/evaluation/rollback_orchestrator.py
+index acb39ce4ce23c46e24a2688cdbf741f47053b577..bcd29571d677d8b09e28c167f06a58b1acf5d4cb 100644
+--- a/evaluation/rollback_orchestrator.py
++++ b/evaluation/rollback_orchestrator.py
+@@ -9,6 +9,8 @@ from __future__ import annotations
+ import datetime
+ import json
+ import os
++import threading
++from copy import deepcopy
+ from dataclasses import asdict, dataclass, field
+ from pathlib import Path
+ from typing import Any, Optional, Union
+@@ -51,6 +53,7 @@ class RollbackOrchestrator:
+         self.metadata_dir = Path(metadata_dir)
+         self.metadata_dir.mkdir(parents=True, exist_ok=True)
+         self.state_file = self.metadata_dir / self.STATE_FILENAME
++        self._transaction_lock = threading.RLock()
+         self.state = self._load_or_init_state()
+ 
+     def _load_or_init_state(self) -> DeploymentState:
+@@ -90,22 +93,24 @@ class RollbackOrchestrator:
+ 
+     def register_golden_anchor(self, model_id: str, checkpoint_path: str) -> None:
+         """Register a verified, regression-free model as the golden anchor checkpoint."""
+-        now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+-        self.state.golden_anchor_id = model_id
+-        self.state.golden_anchor_checkpoint_path = str(checkpoint_path)
+-        if not self.state.active_checkpoint_path:
+-            self.state.active_model_id = model_id
+-            self.state.active_checkpoint_path = str(checkpoint_path)
+-        self.state.last_action = "REGISTER_ANCHOR"
+-        self.state.last_timestamp = now
+-        self.state.history.append({
+-            "action": "REGISTER_ANCHOR",
+-            "model_id": model_id,
+-            "checkpoint_path": str(checkpoint_path),
+-            "timestamp": now,
+-        })
+-        self._save_state(self.state)
+-        logger.info(f"Registered Golden Anchor: {model_id} -> {checkpoint_path}")
++        with self._transaction_lock:
++            state = deepcopy(self.state)
++            now = datetime.datetime.now(datetime.timezone.utc).isoformat()
++            state.golden_anchor_id = model_id
++            state.golden_anchor_checkpoint_path = str(checkpoint_path)
++            if not state.active_checkpoint_path:
++                state.active_model_id = model_id
++                state.active_checkpoint_path = str(checkpoint_path)
++            state.last_action = "REGISTER_ANCHOR"
++            state.last_timestamp = now
++            state.history.append({
++                "action": "REGISTER_ANCHOR",
++                "model_id": model_id,
++                "checkpoint_path": str(checkpoint_path),
++                "timestamp": now,
++            })
++            self._save_state(state)
++            logger.info(f"Registered Golden Anchor: {model_id} -> {checkpoint_path}")
+ 
+     def promote_candidate(
+         self,
+@@ -114,29 +119,31 @@ class RollbackOrchestrator:
+         report: Optional[GateReport] = None,
+     ) -> dict[str, Any]:
+         """Atomically promote a candidate model to active production status."""
+-        now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+-        prev_model = self.state.active_model_id
+-        prev_path = self.state.active_checkpoint_path
+-
+-        self.state.active_model_id = candidate_id
+-        self.state.active_checkpoint_path = str(checkpoint_path)
+-        self.state.last_action = "PROMOTED"
+-        self.state.last_timestamp = now
+-
+-        audit_entry = {
+-            "action": "PROMOTED",
+-            "candidate_id": candidate_id,
+-            "checkpoint_path": str(checkpoint_path),
+-            "previous_model": prev_model,
+-            "previous_path": prev_path,
+-            "gate_decision": report.decision.value if report else "MANUAL",
+-            "mean_delta": report.overall_bootstrap.mean_delta if report else 0.0,
+-            "timestamp": now,
+-        }
+-        self.state.history.append(audit_entry)
+-        self._save_state(self.state)
+-        logger.info(f"🚀 Model Promoted: {prev_model} -> {candidate_id} ({checkpoint_path})")
+-        return audit_entry
++        with self._transaction_lock:
++            state = deepcopy(self.state)
++            now = datetime.datetime.now(datetime.timezone.utc).isoformat()
++            prev_model = state.active_model_id
++            prev_path = state.active_checkpoint_path
++
++            state.active_model_id = candidate_id
++            state.active_checkpoint_path = str(checkpoint_path)
++            state.last_action = "PROMOTED"
++            state.last_timestamp = now
++
++            audit_entry = {
++                "action": "PROMOTED",
++                "candidate_id": candidate_id,
++                "checkpoint_path": str(checkpoint_path),
++                "previous_model": prev_model,
++                "previous_path": prev_path,
++                "gate_decision": report.decision.value if report else "MANUAL",
++                "mean_delta": report.overall_bootstrap.mean_delta if report else 0.0,
++                "timestamp": now,
++            }
++            state.history.append(audit_entry)
++            self._save_state(state)
++            logger.info(f"🚀 Model Promoted: {prev_model} -> {candidate_id} ({checkpoint_path})")
++            return audit_entry
+ 
+     def rollback_to_anchor(
+         self,
+@@ -144,34 +151,36 @@ class RollbackOrchestrator:
+         reason: str = "",
+     ) -> dict[str, Any]:
+         """Atomically restore active deployment pointer to the verified golden anchor."""
+-        now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+-        failed_model = self.state.active_model_id
+-        failed_path = self.state.active_checkpoint_path
+-
+-        anchor_id = self.state.golden_anchor_id
+-        anchor_path = self.state.golden_anchor_checkpoint_path
+-
+-        self.state.active_model_id = anchor_id
+-        self.state.active_checkpoint_path = anchor_path
+-        self.state.last_action = "ROLLED_BACK"
+-        self.state.last_timestamp = now
+-
+-        audit_entry = {
+-            "action": "ROLLED_BACK",
+-            "failed_model": failed_model,
+-            "failed_path": failed_path,
+-            "restored_anchor": anchor_id,
+-            "anchor_path": anchor_path,
+-            "reason": reason or (report.recommendation_summary if report else "Gate trigger"),
+-            "gate_decision": report.decision.value if report else "TRIGGER_ROLLBACK",
+-            "timestamp": now,
+-        }
+-        self.state.history.append(audit_entry)
+-        self._save_state(self.state)
+-        logger.warning(
+-            f"⚠️ Emergency Rollback Executed: {failed_model} rolled back to golden anchor {anchor_id}"
+-        )
+-        return audit_entry
++        with self._transaction_lock:
++            state = deepcopy(self.state)
++            now = datetime.datetime.now(datetime.timezone.utc).isoformat()
++            failed_model = state.active_model_id
++            failed_path = state.active_checkpoint_path
++
++            anchor_id = state.golden_anchor_id
++            anchor_path = state.golden_anchor_checkpoint_path
++
++            state.active_model_id = anchor_id
++            state.active_checkpoint_path = anchor_path
++            state.last_action = "ROLLED_BACK"
++            state.last_timestamp = now
++
++            audit_entry = {
++                "action": "ROLLED_BACK",
++                "failed_model": failed_model,
++                "failed_path": failed_path,
++                "restored_anchor": anchor_id,
++                "anchor_path": anchor_path,
++                "reason": reason or (report.recommendation_summary if report else "Gate trigger"),
++                "gate_decision": report.decision.value if report else "TRIGGER_ROLLBACK",
++                "timestamp": now,
++            }
++            state.history.append(audit_entry)
++            self._save_state(state)
++            logger.warning(
++                f"⚠️ Emergency Rollback Executed: {failed_model} rolled back to golden anchor {anchor_id}"
++            )
++            return audit_entry
+ 
+     def execute_gate_decision(
+         self,
+@@ -185,53 +194,55 @@ class RollbackOrchestrator:
+         - TRIGGER_ROLLBACK: Reverts to golden anchor immediately.
+         - BLOCK_RELEASE / ALERT_DRIFT: Leaves active state untouched and logs audit record.
+         """
+-        now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+-
+-        if report.decision == GateDecision.PROCEED_DEPLOY:
+-            return self.promote_candidate(
+-                candidate_id=candidate_model_id,
+-                checkpoint_path=candidate_checkpoint_path,
+-                report=report,
+-            )
+-        elif report.decision == GateDecision.TRIGGER_ROLLBACK:
+-            # Only perform active rollback if the regressed model is the currently active deployment
+-            if candidate_model_id == self.state.active_model_id:
+-                return self.rollback_to_anchor(
++        with self._transaction_lock:
++            state = deepcopy(self.state)
++            now = datetime.datetime.now(datetime.timezone.utc).isoformat()
++
++            if report.decision == GateDecision.PROCEED_DEPLOY:
++                return self.promote_candidate(
++                    candidate_id=candidate_model_id,
++                    checkpoint_path=candidate_checkpoint_path,
+                     report=report,
+-                    reason=report.recommendation_summary,
+                 )
++            elif report.decision == GateDecision.TRIGGER_ROLLBACK:
++                # Only perform active rollback if the regressed model is the currently active deployment
++                if candidate_model_id == state.active_model_id:
++                    return self.rollback_to_anchor(
++                        report=report,
++                        reason=report.recommendation_summary,
++                    )
++                else:
++                    audit_entry = {
++                        "action": "HELD_TRIGGER_ROLLBACK",
++                        "candidate_id": candidate_model_id,
++                        "current_active": state.active_model_id,
++                        "gate_decision": report.decision.value,
++                        "summary": (
++                            f"Candidate {candidate_model_id} triggered rollback evaluation before release; "
++                            f"candidate rejected, active model {state.active_model_id} retained untouched."
++                        ),
++                        "timestamp": now,
++                    }
++                    state.history.append(audit_entry)
++                    self._save_state(state)
++                    logger.warning(
++                        f"Candidate {candidate_model_id} rejected due to regressions. Active deployment remains {state.active_model_id}."
++                    )
++                    return audit_entry
+             else:
++                # BLOCK_RELEASE or ALERT_DRIFT: Keep current model
+                 audit_entry = {
+-                    "action": "HELD_TRIGGER_ROLLBACK",
++                    "action": f"HELD_{report.decision.value}",
+                     "candidate_id": candidate_model_id,
+-                    "current_active": self.state.active_model_id,
++                    "current_active": state.active_model_id,
+                     "gate_decision": report.decision.value,
+-                    "summary": (
+-                        f"Candidate {candidate_model_id} triggered rollback evaluation before release; "
+-                        f"candidate rejected, active model {self.state.active_model_id} retained untouched."
+-                    ),
++                    "summary": report.recommendation_summary,
+                     "timestamp": now,
+                 }
+-                self.state.history.append(audit_entry)
+-                self._save_state(self.state)
+-                logger.warning(
+-                    f"Candidate {candidate_model_id} rejected due to regressions. Active deployment remains {self.state.active_model_id}."
++                state.history.append(audit_entry)
++                self._save_state(state)
++                logger.info(
++                    f"Release Gate Decision: {report.decision.value}. Active deployment remains {state.active_model_id}."
+                 )
+                 return audit_entry
+-        else:
+-            # BLOCK_RELEASE or ALERT_DRIFT: Keep current model
+-            audit_entry = {
+-                "action": f"HELD_{report.decision.value}",
+-                "candidate_id": candidate_model_id,
+-                "current_active": self.state.active_model_id,
+-                "gate_decision": report.decision.value,
+-                "summary": report.recommendation_summary,
+-                "timestamp": now,
+-            }
+-            self.state.history.append(audit_entry)
+-            self._save_state(self.state)
+-            logger.info(
+-                f"Release Gate Decision: {report.decision.value}. Active deployment remains {self.state.active_model_id}."
+-            )
+-            return audit_entry
+ 
+diff --git a/experiments/scanvik_audit/citation_attribution_model.py b/experiments/scanvik_audit/citation_attribution_model.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..455356f275391181b812ff507d04069bdaaa3464
+--- /dev/null
++++ b/experiments/scanvik_audit/citation_attribution_model.py
+@@ -0,0 +1,57 @@
++"""Finite symbolic checks of the attribution contract, not Python code verification.
++
++Run with z3-solver installed: python experiments/scanvik_audit/citation_attribution_model.py
++"""
++from z3 import And, Bool, Contains, If, Ints, Or, Solver, String, Sum, sat, unsat
++
++
++def check_disjoint_span_ownership():
++    start1, end1, start2, end2, startc, endc = Ints("a b c d x y")
++    ordered = And(start1 <= end1, end1 <= start2, start2 <= end2, startc < endc)
++    owner1 = And(start1 <= startc, endc <= end1)
++    owner2 = And(start2 <= startc, endc <= end2)
++    solver = Solver()
++    solver.add(ordered, owner1, owner2)
++    assert solver.check() == unsat
++    # The old +10 allowance admits an overlap; one citation cannot own two disjoint sentences.
++    solver = Solver()
++    solver.add(ordered, start1 == 0, end1 == 10, start2 == 10, end2 == 30,
++               startc == 13, endc == 16,
++               start1 <= startc, endc <= end1 + 10, owner2)
++    assert solver.check() == sat
++    print("Disjoint non-empty spans: exact ownership is unique; old tolerance has a witness.")
++
++
++def check_group_count():
++    # Boolean support is abstracted independently of the lexical entailment heuristic.
++    # This all-or-nothing old_count is an illustrative abstraction of group-wide
++    # credit, not an exact model of the old Python lookup (which selected the
++    # first matching document, and used fallback context when no map existed).
++    for n in range(1, 5):
++        support = [Bool(f"supported_{n}_{i}") for i in range(n)]
++        exact_count = Sum([If(x, 1, 0) for x in support])
++        old_count = If(Or(*support), n, 0)
++        solver = Solver()
++        solver.add(Or(exact_count < 0, exact_count > n))
++        assert solver.check() == unsat
++        solver = Solver()
++        solver.add(old_count != exact_count)
++        assert solver.check() == (sat if n > 1 else unsat)
++    print("For groups of 1–4 references, component-wise count obeys bounds; old group count diverges for >1.")
++
++
++def check_id_identity():
++    a, b = String("a"), String("b")
++    solver = Solver()
++    solver.add(a != b, a == "1", b == "10", Contains(b, a))
++    assert solver.check() == sat
++    solver = Solver()
++    solver.add(a != b, a == b)
++    assert solver.check() == unsat
++    print("Substring matching admits distinct reference IDs; equality excludes them.")
++
++
++if __name__ == "__main__":
++    check_disjoint_span_ownership()
++    check_group_count()
++    check_id_identity()
+diff --git a/experiments/scanvik_audit/retrieval_contract_model.py b/experiments/scanvik_audit/retrieval_contract_model.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..81f7d64349cc7e181dcd68c2965d1b7c1c67eb5d
+--- /dev/null
++++ b/experiments/scanvik_audit/retrieval_contract_model.py
+@@ -0,0 +1,51 @@
++"""Symbolic model checks of real-number ranking contracts (not floating-point proofs)."""
++from z3 import And, Bool, If, Int, Or, Reals, Solver, sat, unsat
++
++
++def check_scaled_squared_norm():
++    a, b, scale = Reals("a b scale")
++    old_sq = a*a + b*b
++    scaled_sq = (a*scale)*(a*scale) + (b*scale)*(b*scale)
++    solver = Solver()
++    solver.add(scale > 0, old_sq > 0, scaled_sq != scale*scale*old_sq)
++    assert solver.check() == unsat
++    # The squared-dot ratio is invariant under positive rescaling; sign is preserved.
++    q1, q2 = Reals("q1 q2")
++    dot = a*q1 + b*q2
++    scaled_dot = (a*scale)*q1 + (b*scale)*q2
++    solver = Solver()
++    solver.add(scale > 0, old_sq > 0,
++               Or(scaled_dot != scale*dot, scaled_dot*scaled_dot*old_sq != dot*dot*scaled_sq))
++    assert solver.check() == unsat
++    print("Positive rescaling preserves normalized real-valued direction; extreme float32 behaviour tested separately.")
++
++
++def check_rrf_zero():
++    rank = Int("rank")
++    solver = Solver()
++    solver.add(rank >= 1, rank + 0 <= 0)
++    assert solver.check() == unsat
++    # 1/rank != 1/(rank+60) for every positive rank (cross multiplied).
++    solver = Solver()
++    solver.add(rank >= 1, rank + 60 == rank)
++    assert solver.check() == unsat
++    print("RRF smoothing k=0 valid for positive ranks; substitution with 60 changes the score.")
++
++
++def check_failed_insert_state():
++    existed, valid = Bool("existed"), Bool("valid")
++    old_model = If(valid, True, False)  # removes before validating
++    new_model = If(valid, True, existed)
++    solver = Solver()
++    solver.add(existed, valid == False, old_model != existed)
++    assert solver.check() == sat
++    solver = Solver()
++    solver.add(valid == False, new_model != existed)
++    assert solver.check() == unsat
++    print("In presence/absence abstraction, rejected replacement preserves state only when validation precedes removal.")
++
++
++if __name__ == "__main__":
++    check_scaled_squared_norm()
++    check_rrf_zero()
++    check_failed_insert_state()
+diff --git a/ingestion/provenance.py b/ingestion/provenance.py
+index 06868643ddeb520b1b0347d2b01be1c4a6514e7b..feaeedae5f0f5358b98c533ca886f41985924c94 100644
+--- a/ingestion/provenance.py
++++ b/ingestion/provenance.py
+@@ -4,15 +4,26 @@ Maintains an immutable append-only JSONL audit manifest tracking every scraped d
+ with its source URL, SHA-256 cryptographic hash, ingestion timestamp, and performance metrics.
+ """
+ 
+-import json
+ import threading
+ from pathlib import Path
+-from typing import Optional
+ from loguru import logger
++from pydantic import ValidationError
+ 
+ from core.schemas import ProvenanceRecordSchema, ScrapedDocumentSchema
+ 
+ 
++def append_jsonl_record(path: Path, record_json: str) -> None:
++    """Append one UTF-8 record without joining it to an interrupted prior row."""
++    with open(path, "a+b") as f:
++        f.seek(0, 2)
++        separator = b""
++        if f.tell():
++            f.seek(-1, 2)
++            if f.read(1) != b"\n":
++                separator = b"\n"
++        f.write(separator + record_json.encode("utf-8") + b"\n")
++
++
+ class ProvenanceLogger:
+     """Thread-safe append-only provenance manifest recorder and deduplication index."""
+ 
+@@ -33,23 +44,23 @@ class ProvenanceLogger:
+         """Load pre-existing records from manifest file into in-memory bloom/set index."""
+         with self._lock:
+             loaded = 0
++            seen_urls: set[str] = set()
++            seen_hashes: set[str] = set()
+             try:
+-                with open(self.manifest_path, "r", encoding="utf-8") as f:
++                with open(self.manifest_path, "rb") as f:
+                     for line in f:
+                         line = line.strip()
+                         if not line:
+                             continue
+                         try:
+-                            data = json.loads(line)
+-                            url = data.get("url")
+-                            h = data.get("sha256_hash")
+-                            if url:
+-                                self._seen_urls.add(url)
+-                            if h:
+-                                self._seen_hashes.add(h)
++                            record = ProvenanceRecordSchema.model_validate_json(line)
++                            seen_urls.add(record.url)
++                            seen_hashes.add(record.sha256_hash)
+                             loaded += 1
+-                        except json.JSONDecodeError:
++                        except ValidationError:
+                             continue
++                self._seen_urls = seen_urls
++                self._seen_hashes = seen_hashes
+                 self._total_records = loaded
+                 logger.info(
+                     f"ProvenanceLogger loaded {loaded} records ({len(self._seen_urls)} URLs, {len(self._seen_hashes)} hashes) from {self.manifest_path}"
+@@ -90,14 +101,12 @@ class ProvenanceLogger:
+         )
+ 
+         with self._lock:
++            # Publish the in-memory index only after the append closes successfully.
++            append_jsonl_record(self.manifest_path, record.model_dump_json())
+             self._seen_urls.add(record.url)
+             self._seen_hashes.add(record.sha256_hash)
+             self._total_records += 1
+ 
+-            # Append to JSONL file
+-            with open(self.manifest_path, "a", encoding="utf-8") as f:
+-                f.write(record.model_dump_json() + "\n")
+-
+         return record
+ 
+     def get_stats(self) -> dict:
+@@ -113,9 +122,9 @@ class ProvenanceLogger:
+     def clear(self) -> None:
+         """Reset in-memory sets and truncate manifest file (for testing purposes)."""
+         with self._lock:
++            if self.manifest_path.exists():
++                self.manifest_path.write_text("", encoding="utf-8")
+             self._seen_urls.clear()
+             self._seen_hashes.clear()
+             self._total_records = 0
+-            if self.manifest_path.exists():
+-                self.manifest_path.write_text("", encoding="utf-8")
+ 
+diff --git a/ingestion/sources/duckduckgo.py b/ingestion/sources/duckduckgo.py
+index b061b7561681e0f1ef3a98cacd5873dddf56202e..bb9c0f6c2f6e593cc6054389d02d7febf97df924 100644
+--- a/ingestion/sources/duckduckgo.py
++++ b/ingestion/sources/duckduckgo.py
+@@ -3,6 +3,7 @@
+ import asyncio
+ import random
+ import re
++from html.parser import HTMLParser
+ from typing import Optional
+ from urllib.parse import unquote
+ import httpx
+@@ -83,49 +84,108 @@ class DuckDuckGoSource(BaseIngestionSource):
+ 
+     def _parse_results(self, html: str) -> list[dict[str, str]]:
+         """Extract links, titles, and snippets from DuckDuckGo HTML response."""
+-        items = []
+-        # Pattern 1: DDG standard template with h2 title and snippet
+-        blocks = re.findall(
+-            r'<a class="result__url"[^>]*href="([^"]+)"[^>]*>.*?<h2[^>]*>.*?<a[^>]*>(.*?)</a>.*?<a class="result__snippet"[^>]*>(.*?)</a>',
+-            html,
+-            flags=re.DOTALL,
+-        )
+-
+-        if blocks:
+-            for raw_link, raw_title, raw_snippet in blocks:
+-                real_url = self._extract_real_url(raw_link)
+-                canon = canonicalize_url(real_url) if real_url else None
+-                if not canon:
+-                    continue
+-                clean_title = re.sub(r"<[^>]+>", "", raw_title).strip()
+-                clean_snippet = re.sub(r"<[^>]+>", "", raw_snippet).strip()
+-                items.append({"url": canon, "title": clean_title, "snippet": clean_snippet})
+-            return items
+-
+-        # Pattern 2: Result items with url and snippet pairs
+-        pairs = re.findall(
+-            r'<a\s+class="result__url"\s+href="([^"]+)"[^>]*>.*?</a>.*?<a\s+class="result__snippet"[^>]*>(.*?)</a>',
+-            html,
+-            flags=re.DOTALL,
+-        )
+-        if pairs:
+-            for raw_link, raw_snippet in pairs:
+-                real_url = self._extract_real_url(raw_link)
+-                canon = canonicalize_url(real_url) if real_url else None
+-                if not canon:
+-                    continue
+-                clean_snippet = re.sub(r"<[^>]+>", "", raw_snippet).strip()
+-                items.append({"url": canon, "title": "Web Search Result", "snippet": clean_snippet})
+-            return items
+-
+-        # Fallback regex for pure link anchors
+-        links = re.findall(r'<a\s+class="result__url"\s+href="([^"]+)"', html)
+-        for link in links:
+-            real_url = self._extract_real_url(link)
+-            canon = canonicalize_url(real_url) if real_url else None
+-            if canon:
+-                items.append({"url": canon, "title": "Web Search Result", "snippet": canon})
+-        return items
++        class ResultParser(HTMLParser):
++            """Collect title, URL and snippet anchors in document order."""
++
++            def __init__(self):
++                super().__init__(convert_charrefs=True)
++                self.items = []
++                self.title = ""
++                self.current = None
++                self.current_has_title = False
++                self.title_for_current = False
++                self.div_depth = 0
++                self.result_depth = None
++                self.in_heading = False
++                self.anchor = None
++                self.anchor_text = []
++
++            def flush(self):
++                if self.current is not None:
++                    self.items.append(self.current)
++                    self.current = None
++                self.current_has_title = False
++
++            def handle_starttag(self, tag, attrs):
++                attrs = dict(attrs)
++                classes = set((attrs.get("class") or "").split())
++                if tag == "div":
++                    self.div_depth += 1
++                    if "result" in classes:
++                        self.flush()
++                        self.title = ""
++                        self.result_depth = self.div_depth
++                if tag == "h2":
++                    self.in_heading = True
++                if tag != "a":
++                    return
++                self.anchor = None
++                self.anchor_text = []
++                if "result__a" in classes or self.in_heading:
++                    # Support URL-first legacy markup and title-first modern markup.
++                    # A title may complete an untitled result unless its own URL
++                    # explicitly identifies a different result.
++                    title_href = attrs.get("href") or ""
++                    title_url = source._extract_real_url(title_href)
++                    title_url = canonicalize_url(title_url) if title_url else None
++                    self.title_for_current = (
++                        self.current is not None and not self.current_has_title
++                        and (title_url is None or title_url == self.current["url"])
++                    )
++                    if not self.title_for_current:
++                        self.flush()
++                        self.title = ""
++                    self.anchor = "title"
++                elif "result__url" in classes:
++                    self.flush()
++                    raw_url = attrs.get("href") or ""
++                    real_url = source._extract_real_url(raw_url)
++                    canon = canonicalize_url(real_url) if real_url else None
++                    if canon:
++                        self.current = {
++                            "url": canon,
++                            "title": self.title or "Web Search Result",
++                            "snippet": canon,
++                        }
++                        self.current_has_title = bool(self.title)
++                    self.title = ""
++                elif "result__snippet" in classes:
++                    self.anchor = "snippet"
++
++            def handle_data(self, data):
++                if self.anchor is not None:
++                    self.anchor_text.append(data)
++
++            def handle_endtag(self, tag):
++                if tag == "h2":
++                    self.in_heading = False
++                if tag == "div":
++                    if self.result_depth == self.div_depth:
++                        self.flush()
++                        self.title = ""
++                        self.result_depth = None
++                    self.div_depth = max(0, self.div_depth - 1)
++                if tag != "a" or self.anchor is None:
++                    return
++                body = "".join(self.anchor_text).strip()
++                if self.anchor == "title":
++                    if self.title_for_current and self.current is not None:
++                        self.current["title"] = body or "Web Search Result"
++                        self.current_has_title = True
++                    else:
++                        self.title = body
++                elif self.anchor == "snippet" and self.current is not None:
++                    self.current["snippet"] = body
++                    self.flush()
++                self.anchor = None
++                self.anchor_text = []
++
++        source = self
++        parser = ResultParser()
++        parser.feed(html)
++        parser.close()
++        parser.flush()
++        return parser.items
+ 
+     def _extract_real_url(self, ddg_link: str) -> Optional[str]:
+         """Decode DuckDuckGo redirection link (/l/?uddg=...)."""
+diff --git a/orchestration/async_queue.py b/orchestration/async_queue.py
+index af11ae6292473907f437c239d2507c1206fdc356..f0b9eb33171ea3c1a82641e1c1f8d6f9bddc2c92 100644
+--- a/orchestration/async_queue.py
++++ b/orchestration/async_queue.py
+@@ -1,5 +1,6 @@
+ from collections import deque
+ from dataclasses import dataclass, field
++import math
+ import threading
+ import time
+ from typing import Any, Dict, List, Optional
+@@ -19,13 +20,19 @@ class TokenBucketRateLimiter:
+     def __init__(self, rate_per_second: float = 100.0, burst_limit: int = 200):
+         self.rate = float(rate_per_second)
+         self.capacity = float(burst_limit)
+-        self.tokens = float(burst_limit)
+-        self.last_update = time.time()
++        if not math.isfinite(self.rate) or self.rate < 0:
++            raise ValueError("rate must be finite and nonnegative")
++        if not math.isfinite(self.capacity) or self.capacity < 0:
++            raise ValueError("capacity must be finite and nonnegative")
++        self.tokens = self.capacity
++        self.last_update = time.monotonic()
+         self._lock = threading.Lock()
+ 
+     def allow(self, cost: float = 1.0) -> bool:
++        if not math.isfinite(cost) or cost < 0:
++            raise ValueError("cost must be finite and nonnegative")
+         with self._lock:
+-            now = time.time()
++            now = time.monotonic()
+             elapsed = now - self.last_update
+             self.last_update = now
+             self.tokens = min(self.capacity, self.tokens + elapsed * self.rate)
+diff --git a/orchestration/coalescer.py b/orchestration/coalescer.py
+index 48135fef959caa9cd952d797c0e11c91c55f7ee2..ff3d49cbe19ad0e8896b2ead69e37ca4c47e84f6 100644
+--- a/orchestration/coalescer.py
++++ b/orchestration/coalescer.py
+@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
+ @dataclass
+ class PendingQuery:
+     query: str
+-    timestamp: float = field(default_factory=time.time)
++    timestamp: float = field(default_factory=time.monotonic)
+     metadata: Dict[str, Any] = field(default_factory=dict)
+ 
+ 
+@@ -44,7 +44,7 @@ class RequestCoalescer:
+             self.pending_queries.append(
+                 PendingQuery(
+                     query=clean,
+-                    timestamp=time.time(),
++                    timestamp=time.monotonic(),
+                     metadata=metadata or {},
+                 )
+             )
+@@ -68,8 +68,8 @@ class RequestCoalescer:
+         Returns:
+             List of unique canonical query strings for ingestion.
+         """
+-        now = time.time()
+         with self._lock:
++            now = time.monotonic()
+             if not self.pending_queries:
+                 return []
+ 
+diff --git a/orchestration/loop_orchestrator.py b/orchestration/loop_orchestrator.py
+index b1374867cfa949c548c36ee35bcdfe66255ead47..3b9f66f49309a2e952737db1cccddb0a981af2a4 100644
+--- a/orchestration/loop_orchestrator.py
++++ b/orchestration/loop_orchestrator.py
+@@ -50,17 +50,17 @@ class ContinualLearningOrchestrator:
+         citation_verifier: Optional[CitationVerifier] = None,
+     ):
+         self.active_model = active_model
+-        self.anchor_model = anchor_model or active_model
++        self.anchor_model = anchor_model if anchor_model is not None else active_model
+         self.candidate_model: Optional[Any] = None
+ 
+-        self.retriever = retriever or HybridRetriever()
+-        self.semantic_cache = semantic_cache or SemanticCache()
+-        self.coalescer = coalescer or RequestCoalescer(debounce_window_seconds=1.0)
+-        self.event_queue = event_queue or AsyncEventQueue()
+-        self.replay_buffer = replay_buffer or ExperienceReplayBuffer(anchor_ratio=0.70)
+-        self.benchmark_suite = benchmark_suite or AlignmentBenchmarkSuite()
+-        self.statistical_gate = statistical_gate or StatisticalReleaseGate()
+-        self.citation_verifier = citation_verifier or CitationVerifier()
++        self.retriever = retriever if retriever is not None else HybridRetriever()
++        self.semantic_cache = semantic_cache if semantic_cache is not None else SemanticCache()
++        self.coalescer = coalescer if coalescer is not None else RequestCoalescer(debounce_window_seconds=1.0)
++        self.event_queue = event_queue if event_queue is not None else AsyncEventQueue()
++        self.replay_buffer = replay_buffer if replay_buffer is not None else ExperienceReplayBuffer(anchor_ratio=0.70)
++        self.benchmark_suite = benchmark_suite if benchmark_suite is not None else AlignmentBenchmarkSuite()
++        self.statistical_gate = statistical_gate if statistical_gate is not None else StatisticalReleaseGate()
++        self.citation_verifier = citation_verifier if citation_verifier is not None else CitationVerifier()
+ 
+         self.training_trigger_threshold = int(training_trigger_threshold)
+         self.new_web_samples_since_train: int = 0
+@@ -70,6 +70,9 @@ class ContinualLearningOrchestrator:
+         self.latest_gating_decision: Optional[str] = None
+ 
+         self._model_lock = threading.Lock()
++        self._training_lock = threading.Lock()
++        self._model_epoch: int = 0
++        self._knowledge_epoch: int = 0
+ 
+     @staticmethod
+     def _extractive_fallback(query: str, evidence: list[SearchResult]) -> str:
+@@ -87,6 +90,7 @@ class ContinualLearningOrchestrator:
+         best_score = -1
+         for source_index, result in enumerate(evidence, start=1):
+             abstract_lines: list[str] = []
++            body_lines: list[str] = []
+             in_abstract = False
+             for line in result.text.splitlines():
+                 stripped = line.strip()
+@@ -101,10 +105,10 @@ class ContinualLearningOrchestrator:
+                     continue
+                 if in_abstract:
+                     abstract_lines.append(stripped)
+-                elif not abstract_lines:
+-                    abstract_lines.append(stripped)
++                else:
++                    body_lines.append(stripped)
+ 
+-            content = " ".join(abstract_lines) or result.text
++            content = " ".join(abstract_lines or body_lines) or result.text
+             content = re.sub(r"\s+", " ", content).strip()
+             content = re.sub(r"\s*\[\d+\]", "", content)
+             sentences = [
+@@ -143,11 +147,18 @@ class ContinualLearningOrchestrator:
+         Bypasses retrieval and inference if query hits L1 semantic cache (< 5ms).
+         Emits non-blocking telemetry events for out-of-band continuous ingestion.
+         """
+-        self.total_queries_served += 1
++        with self._model_lock:
++            self.total_queries_served += 1
++            current_model = self.active_model if active_model is _USE_ORCHESTRATOR_MODEL else active_model
++            model_version = self.model_version
++            model_epoch = self._model_epoch
++            knowledge_epoch = self._knowledge_epoch
+         clean_query = query.strip()
++        model_identity = current_model if isinstance(current_model, str) else id(current_model)
++        cache_context = (model_version, model_epoch, knowledge_epoch, model_identity, top_k)
+ 
+         # Step 1: L1 Semantic Cache lookup
+-        cache_hit = self.semantic_cache.lookup(clean_query)
++        cache_hit = self.semantic_cache.lookup(clean_query, context=cache_context)
+         if cache_hit is not None:
+             cached_resp, sim, meta = cache_hit
+             # Emit telemetry
+@@ -163,19 +174,13 @@ class ContinualLearningOrchestrator:
+                 "cached": True,
+                 "similarity": sim,
+                 "evidence": meta.get("evidence", []),
+-                "model_version": self.model_version,
++                "model_version": model_version,
+             }
+ 
+         # Step 2: L2 Hybrid Retrieval lookup
+         evidence = self.retriever.retrieve(clean_query, top_k=top_k)
+ 
+         # Step 3: Inference generation
+-        if active_model is _USE_ORCHESTRATOR_MODEL:
+-            with self._model_lock:
+-                current_model = self.active_model
+-        else:
+-            current_model = active_model
+-
+         if generator_fn is not None and not evidence:
+             response = "I couldn't find source evidence to answer this query."
+         elif generator_fn is not None:
+@@ -236,11 +241,18 @@ class ContinualLearningOrchestrator:
+             {"doc_id": e.doc_id, "text": e.text, "url": e.url, "score": e.score}
+             for e in evidence
+         ]
+-        self.semantic_cache.put(
+-            query=clean_query,
+-            response=response,
+-            metadata={"evidence": evidence_dicts},
+-        )
++        with self._model_lock:
++            if (
++                self.model_version == model_version
++                and self._model_epoch == model_epoch
++                and self._knowledge_epoch == knowledge_epoch
++            ):
++                self.semantic_cache.put(
++                    query=clean_query,
++                    response=response,
++                    metadata={"evidence": evidence_dicts},
++                    context=cache_context,
++                )
+ 
+         # Step 5: Non-blocking asynchronous event emission for request coalescing
+         self.coalescer.add_query(clean_query)
+@@ -257,7 +269,7 @@ class ContinualLearningOrchestrator:
+             "cached": False,
+             "similarity": 0.0,
+             "evidence": evidence_dicts,
+-            "model_version": self.model_version,
++            "model_version": model_version,
+         }
+ 
+     def ingest_coalesced_knowledge(
+@@ -292,7 +304,6 @@ class ContinualLearningOrchestrator:
+                 accepted_samples.append(sample)
+ 
+         accepted = len(accepted_samples)
+-        self.new_web_samples_since_train += accepted
+ 
+         # Keep retrieval aligned with the samples accepted into the replay corpus.
+         retrieval_docs = [
+@@ -300,7 +311,14 @@ class ContinualLearningOrchestrator:
+             for sample in accepted_samples
+             if sample.doc_id is not None
+         ]
+-        self.retriever.add_documents(retrieval_docs)
++        try:
++            self.retriever.add_documents(retrieval_docs)
++        finally:
++            if accepted:
++                with self._model_lock:
++                    self.new_web_samples_since_train += accepted
++                    self._knowledge_epoch += 1
++                    self.semantic_cache.clear()
+ 
+         logger.info(
+             f"ContinualLearningOrchestrator: Ingested {accepted} web documents from "
+@@ -326,6 +344,26 @@ class ContinualLearningOrchestrator:
+         train_fn: Optional[Callable[[Any, List[str]], Any]] = None,
+     ) -> Dict[str, Any]:
+         """Execute complete out-of-band Continual Training -> Statistical Gating -> Atomic Hot-Swap."""
++        if not self._training_lock.acquire(blocking=False):
++            return {
++                "status": "SKIPPED",
++                "reason": "TRAINING_ALREADY_RUNNING",
++                "model_version": self.model_version,
++            }
++        try:
++            return self._execute_continual_learning_cycle(
++                force, candidate_generate_fn, baseline_generate_fn, train_fn
++            )
++        finally:
++            self._training_lock.release()
++
++    def _execute_continual_learning_cycle(
++        self,
++        force: bool,
++        candidate_generate_fn: Optional[Callable[[str], str]],
++        baseline_generate_fn: Optional[Callable[[str], str]],
++        train_fn: Optional[Callable[[Any, List[str]], Any]],
++    ) -> Dict[str, Any]:
+         self.ingest_coalesced_knowledge(force_drain=True)
+ 
+         should_train, reason = self.should_trigger_continual_training(force=force)
+@@ -353,35 +391,37 @@ class ContinualLearningOrchestrator:
+ 
+         # Step 3: Clone candidate model in secondary memory buffer
+         with self._model_lock:
+-            if hasattr(self.active_model, "state_dict"):
+-                self.candidate_model = copy.deepcopy(self.active_model)
+-            else:
+-                self.candidate_model = self.active_model
++            baseline_model = self.active_model
++            baseline_version = self.model_version
++            baseline_epoch = self._model_epoch
++            samples_at_start = self.new_web_samples_since_train
++            candidate_model = copy.deepcopy(baseline_model)
+ 
+         # Step 4: Sample stratified 70/30 replay training batch
+         replay_batch = self.replay_buffer.sample_batch(batch_size=min(len(self.replay_buffer), 10))
+-        self.candidate_model = train_fn(self.candidate_model, replay_batch)
+-        if self.candidate_model is None:
++        candidate_model = train_fn(candidate_model, replay_batch)
++        if candidate_model is None:
+             raise RuntimeError("Training callback did not return a candidate model.")
++        self.candidate_model = candidate_model
+ 
+         # Step 5: Benchmark Evaluation & M4 Statistical Gating
+         cand_fn = candidate_generate_fn
+         if cand_fn is None:
+-            if hasattr(self.candidate_model, "transformer") or hasattr(self.candidate_model, "config"):
++            if hasattr(candidate_model, "transformer") or hasattr(candidate_model, "config"):
+                 def _cand_gen(p: str) -> str:
+                     from training.m1_bigram.tokenizer import CharTokenizer
+-                    tokenizer = getattr(self.candidate_model, "tokenizer", None) or CharTokenizer()
++                    tokenizer = getattr(candidate_model, "tokenizer", None) or CharTokenizer()
+                     tokens = tokenizer.encode(p)
+-                    device = getattr(self.candidate_model, "device", torch.device("cpu"))
++                    device = getattr(candidate_model, "device", torch.device("cpu"))
+                     idx = torch.tensor([tokens], dtype=torch.long, device=device)
+-                    max_block = getattr(self.candidate_model.config, "block_size", 256)
++                    max_block = getattr(candidate_model.config, "block_size", 256)
+                     if idx.size(1) > max_block:
+                         idx = idx[:, -max_block:]
+-                    gen = self.candidate_model.generate(idx, max_new_tokens=40)
++                    gen = candidate_model.generate(idx, max_new_tokens=40)
+                     return tokenizer.decode(gen[0].tolist()[idx.size(1):])
+                 cand_fn = _cand_gen
+-            elif hasattr(self.candidate_model, "generate") and callable(self.candidate_model.generate):
+-                cand_fn = lambda p: str(self.candidate_model.generate(p))
++            elif hasattr(candidate_model, "generate") and callable(candidate_model.generate):
++                cand_fn = lambda p: str(candidate_model.generate(p))
+             else:
+                 logger.warning("ContinualLearningOrchestrator: Candidate model cannot generate text. Failing closed.")
+                 return {
+@@ -393,27 +433,27 @@ class ContinualLearningOrchestrator:
+ 
+         base_fn = baseline_generate_fn
+         if base_fn is None:
+-            if hasattr(self.active_model, "transformer") or hasattr(self.active_model, "config"):
++            if hasattr(baseline_model, "transformer") or hasattr(baseline_model, "config"):
+                 def _base_gen(p: str) -> str:
+                     from training.m1_bigram.tokenizer import CharTokenizer
+-                    tokenizer = getattr(self.active_model, "tokenizer", None) or CharTokenizer()
++                    tokenizer = getattr(baseline_model, "tokenizer", None) or CharTokenizer()
+                     tokens = tokenizer.encode(p)
+-                    device = getattr(self.active_model, "device", torch.device("cpu"))
++                    device = getattr(baseline_model, "device", torch.device("cpu"))
+                     idx = torch.tensor([tokens], dtype=torch.long, device=device)
+-                    max_block = getattr(self.active_model.config, "block_size", 256)
++                    max_block = getattr(baseline_model.config, "block_size", 256)
+                     if idx.size(1) > max_block:
+                         idx = idx[:, -max_block:]
+-                    gen = self.active_model.generate(idx, max_new_tokens=40)
++                    gen = baseline_model.generate(idx, max_new_tokens=40)
+                     return tokenizer.decode(gen[0].tolist()[idx.size(1):])
+                 base_fn = _base_gen
+-            elif hasattr(self.active_model, "generate") and callable(self.active_model.generate):
+-                base_fn = lambda p: str(self.active_model.generate(p))
++            elif hasattr(baseline_model, "generate") and callable(baseline_model.generate):
++                base_fn = lambda p: str(baseline_model.generate(p))
+             else:
+                 base_fn = lambda p: "Baseline response"
+ 
+         try:
+             report_obj = self.benchmark_suite.evaluate_candidate(
+-                candidate_name=f"Candidate-V{self.model_version + 1}",
++                candidate_name=f"Candidate-V{baseline_version + 1}",
+                 candidate_generate_fn=cand_fn,
+                 baseline_generate_fn=base_fn,
+             )
+@@ -429,12 +469,25 @@ class ContinualLearningOrchestrator:
+         # Step 6: Atomic Hot-Swap or Rollback
+         if decision == GateDecision.PROCEED_DEPLOY.value:
+             with self._model_lock:
+-                self.active_model = self.candidate_model
++                if (
++                    self.active_model is not baseline_model
++                    or self.model_version != baseline_version
++                    or self._model_epoch != baseline_epoch
++                ):
++                    self.latest_gating_decision = GateDecision.BLOCK_RELEASE.value
++                    return {
++                        "status": "REJECTED",
++                        "reason": "STALE_TRAINING_BASELINE",
++                        "decision": GateDecision.BLOCK_RELEASE.value,
++                        "model_version": self.model_version,
++                    }
++                self.active_model = candidate_model
+                 self.model_version += 1
+-            self.new_web_samples_since_train = 0
+-            self.training_cycles_completed += 1
+-            # Evict semantic cache on model upgrade to avoid stale completions
+-            self.semantic_cache.clear()
++                self._model_epoch += 1
++                self.new_web_samples_since_train -= samples_at_start
++                self.training_cycles_completed += 1
++                # Evict semantic cache atomically with the model upgrade.
++                self.semantic_cache.clear()
+             logger.info(f"ContinualLearningOrchestrator: PROCEED_DEPLOY -> Model atomically hot-swapped to V{self.model_version}")
+             status = "PROMOTED"
+ 
+@@ -481,7 +534,8 @@ class ContinualLearningOrchestrator:
+         with self._model_lock:
+             self.active_model = self.anchor_model
+             self.model_version = 0
+-        self.semantic_cache.clear()
++            self._model_epoch += 1
++            self.semantic_cache.clear()
+         logger.warning(f"ContinualLearningOrchestrator: Active model rolled back to anchor. Reason: {reason}")
+         return {
+             "status": "ROLLED_BACK",
+diff --git a/orchestration/semantic_cache.py b/orchestration/semantic_cache.py
+index a5a28591ef417b70154821303d33f9f90b691992..84888ca3fd84ccde67c970d2c8d49accdb1a5fb6 100644
+--- a/orchestration/semantic_cache.py
++++ b/orchestration/semantic_cache.py
+@@ -1,3 +1,4 @@
++from copy import deepcopy
+ from dataclasses import dataclass, field
+ import threading
+ import time
+@@ -15,8 +16,9 @@ class SemanticCacheEntry:
+     embedding: torch.Tensor
+     response: str
+     metadata: Dict[str, Any] = field(default_factory=dict)
+-    timestamp: float = field(default_factory=time.time)
++    timestamp: float = field(default_factory=time.monotonic)
+     hit_count: int = 0
++    context: Any = None
+ 
+ 
+ class SemanticCache:
+@@ -32,7 +34,9 @@ class SemanticCache:
+         self.similarity_threshold = float(similarity_threshold)
+         self.max_entries = int(max_entries)
+         self.ttl_seconds = float(ttl_seconds) if ttl_seconds is not None else None
+-        self.embedder = embedder or SimpleHashEmbedder(dim=128)
++        if self.max_entries < 0:
++            raise ValueError("max_entries must not be negative")
++        self.embedder = embedder if embedder is not None else SimpleHashEmbedder(dim=128)
+ 
+         self._lock = threading.RLock()
+         self.entries: List[SemanticCacheEntry] = []
+@@ -46,13 +50,18 @@ class SemanticCache:
+         if not isinstance(vec, torch.Tensor):
+             vec = torch.tensor(vec, dtype=torch.float32)
+         else:
+-            vec = vec.detach().to(dtype=torch.float32, device="cpu").squeeze()
++            vec = vec.detach().to(dtype=torch.float32, device="cpu")
++        vec = vec.squeeze()
++        if vec.ndim == 0:
++            vec = vec.unsqueeze(0)
++        if vec.ndim != 1:
++            raise ValueError("Expected a one-dimensional embedding")
+         norm = torch.norm(vec, p=2)
+         if norm > 1e-12:
+             vec = vec / norm
+         return vec
+ 
+-    def lookup(self, query: str) -> Optional[Tuple[str, float, Dict[str, Any]]]:
++    def lookup(self, query: str, *, context: Any = None) -> Optional[Tuple[str, float, Dict[str, Any]]]:
+         """Perform semantic cache lookup.
+ 
+         Returns:
+@@ -64,7 +73,7 @@ class SemanticCache:
+                 self.total_misses += 1
+                 return None
+ 
+-            current_time = time.time()
++            current_time = time.monotonic()
+             if self.ttl_seconds is not None:
+                 self.entries = [
+                     e for e in self.entries if (current_time - e.timestamp) <= self.ttl_seconds
+@@ -73,8 +82,13 @@ class SemanticCache:
+                     self.total_misses += 1
+                     return None
+ 
++            eligible_entries = [e for e in self.entries if e.context == context]
++            if not eligible_entries:
++                self.total_misses += 1
++                return None
++
+             q_vec = self._get_embedding(query)
+-            cached_matrix = torch.stack([e.embedding for e in self.entries])
++            cached_matrix = torch.stack([e.embedding for e in eligible_entries])
+             similarities = torch.matmul(cached_matrix, q_vec)
+ 
+             best_idx = int(torch.argmax(similarities).item())
+@@ -82,9 +96,9 @@ class SemanticCache:
+ 
+             if best_sim >= self.similarity_threshold:
+                 self.total_hits += 1
+-                entry = self.entries[best_idx]
++                entry = eligible_entries[best_idx]
+                 entry.hit_count += 1
+-                return entry.response, best_sim, dict(entry.metadata)
++                return entry.response, best_sim, deepcopy(entry.metadata)
+ 
+             self.total_misses += 1
+             return None
+@@ -94,14 +108,19 @@ class SemanticCache:
+         query: str,
+         response: str,
+         metadata: Optional[Dict[str, Any]] = None,
++        *,
++        context: Any = None,
+     ) -> None:
+         """Store query and response into semantic cache."""
+-        if not query.strip() or not response.strip():
++        if self.max_entries == 0 or not query.strip() or not response.strip():
+             return
+ 
+         q_vec = self._get_embedding(query)
+ 
+         with self._lock:
++            self.entries = [
++                e for e in self.entries if not (e.query == query and e.context == context)
++            ]
+             if len(self.entries) >= self.max_entries:
+                 self.entries.pop(0)
+ 
+@@ -110,9 +129,10 @@ class SemanticCache:
+                     query=query,
+                     embedding=q_vec,
+                     response=response,
+-                    metadata=metadata or {},
+-                    timestamp=time.time(),
++                    metadata=deepcopy(metadata) if metadata is not None else {},
++                    timestamp=time.monotonic(),
+                     hit_count=0,
++                    context=context,
+                 )
+             )
+ 
+diff --git a/retrieval/dense.py b/retrieval/dense.py
+index 3fe4be7a64fc654a06f81cca89edfc1c955dc5b4..80868c12eac79dfde592be23e1a5d86d0947dac4 100644
+--- a/retrieval/dense.py
++++ b/retrieval/dense.py
+@@ -70,18 +70,30 @@ class DenseEmbeddingIndex:
+     def _to_unit_tensor(self, vector: Union[torch.Tensor, np.ndarray, Sequence[float]]) -> torch.Tensor:
+         """Convert input vector to a normalized 1D float32 PyTorch tensor."""
+         if isinstance(vector, torch.Tensor):
+-            t = vector.detach().to(dtype=torch.float32, device="cpu").squeeze()
++            t = vector.detach().to(dtype=torch.float32, device="cpu")
+         elif isinstance(vector, np.ndarray):
+-            t = torch.from_numpy(vector.astype(np.float32)).squeeze()
++            t = torch.from_numpy(vector.astype(np.float32))
+         else:
+             t = torch.tensor(vector, dtype=torch.float32)
+ 
++        # Squeeze only extra singleton axes; a length-one 1D vector must stay 1D.
++        if isinstance(vector, (torch.Tensor, np.ndarray)) and t.ndim > 1:
++            t = t.squeeze()
++            if t.ndim == 0:
++                t = t.unsqueeze(0)
+         if t.ndim != 1 or t.shape[0] != self.dim:
+             raise ValueError(f"Expected embedding vector of dimension ({self.dim},), got shape {tuple(t.shape)}")
+ 
+-        norm = torch.norm(t, p=2)
+-        if norm > 1e-12:
+-            t = t / norm
++        if not torch.isfinite(t).all():
++            raise ValueError("Embedding vector must contain finite values")
++        if t.numel() == 0:
++            return t
++        # Scale before computing the norm to avoid overflow/underflow from squaring
++        # finite float32 components. Preserve the all-zero vector convention.
++        scale = t.abs().max()
++        if scale > 0:
++            t = t / scale
++            t = t / torch.norm(t, p=2)
+         return t
+ 
+     def add_document(
+@@ -90,13 +102,13 @@ class DenseEmbeddingIndex:
+         embedding: Optional[Union[torch.Tensor, np.ndarray, Sequence[float]]] = None,
+     ) -> None:
+         """Add a document and its embedding vector to the index."""
+-        if document.doc_id in self.documents:
+-            self.remove_document(document.doc_id)
+-
+         if embedding is None:
+             embedding = self.embedder(document.text)
+ 
++        # Reject an invalid replacement before changing the existing index.
+         vec = self._to_unit_tensor(embedding).unsqueeze(0)  # (1, dim)
++        if document.doc_id in self.documents:
++            self.remove_document(document.doc_id)
+ 
+         self.documents[document.doc_id] = document
+         self.doc_ids.append(document.doc_id)
+diff --git a/retrieval/hybrid.py b/retrieval/hybrid.py
+index 4df979235b7e91bd5ad31db0378f3a2543b45b63..83d19d9633e85a409fff8ff1bb0903b7ca789e40 100644
+--- a/retrieval/hybrid.py
++++ b/retrieval/hybrid.py
+@@ -41,9 +41,11 @@ class HybridRetriever:
+         embedding: Optional[Union[torch.Tensor, np.ndarray, Sequence[float]]] = None,
+     ) -> None:
+         """Index a document into both BM25 and Dense indices."""
+-        self.documents[document.doc_id] = document
+-        self.bm25.add_document(document)
++        # Dense embedding validation can reject an insert or replacement. Do
++        # that before publishing document/lexical state.
+         self.dense.add_document(document, embedding=embedding)
++        self.bm25.add_document(document)
++        self.documents[document.doc_id] = document
+ 
+     def add_documents(
+         self,
+@@ -98,7 +100,7 @@ class HybridRetriever:
+                 bm25_results=bm25_results,
+                 dense_results=dense_results,
+                 top_k=top_k,
+-                k_rrf=k_rrf or self.k_rrf,
++                k_rrf=self.k_rrf if k_rrf is None else k_rrf,
+             )
+         elif fusion_mode == "blend":
+             return self._fuse_convex(
+@@ -160,8 +162,11 @@ class HybridRetriever:
+         alpha: float,
+     ) -> List[SearchResult]:
+         """Convex Score Blending with min-max normalization."""
+-        # Collect all candidate doc_ids
+-        candidate_ids = set([r.doc_id for r in bm25_results] + [r.doc_id for r in dense_results])
++        # A zero-weight index contributes no candidates. Keep source ranking
++        # order for tied normalized scores and avoid randomized set iteration.
++        lexical_ids = [r.doc_id for r in bm25_results] if alpha != 0.0 else []
++        dense_ids = [r.doc_id for r in dense_results] if alpha != 1.0 else []
++        candidate_ids = list(dict.fromkeys(lexical_ids + dense_ids))
+         if not candidate_ids:
+             return []
+ 
+diff --git a/tests/audit_orchestration_contracts.py b/tests/audit_orchestration_contracts.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..0ec84fe6e0c7d94e8c7746dedab5e173529b0627
+--- /dev/null
++++ b/tests/audit_orchestration_contracts.py
+@@ -0,0 +1,58 @@
++"""Standalone Z3 proofs for abstract orchestration contracts.
++
++This is not a proof of the complete Python/PyTorch implementation. The tests in
++test_audit_orchestration.py connect concrete counterexamples to those contracts.
++All constraints model finite/valid values; IEEE exceptional values and external
++callbacks are outside the arithmetic models.
++"""
++from z3 import And, Bool, If, Int, Not, Real, Solver, sat, unsat
++
++
++def check(name, assumptions, violation, expected):
++    s = Solver()
++    s.add(*assumptions, violation)
++    result = s.check()
++    assert result == expected, (name, result, expected)
++    print(f"{name}: {result}" + (f", witness={s.model()}" if result == sat else ""))
++
++
++# ORCH-BUCKET: ideal real-valued tokens, capacity, times and cost.
++C, T, r, dt, cost = map(Real, ["capacity", "tokens_before", "rate", "elapsed", "cost"])
++refill = If(T + r * dt <= C, T + r * dt, C)
++updated = If(refill >= cost, refill - cost, refill)
++valid = [C >= 0, T >= 0, T <= C, r >= 0, dt >= 0, cost >= 0]
++check("BUCKET bound invariant", valid, Not(And(updated >= 0, updated <= C)), unsat)
++check("BUCKET charge cannot add credit", valid, updated > refill, unsat)
++check("BUCKET historical signed-cost witness", [C == 2, T == 2, r == 0, dt == 0, cost == -1],
++      updated > C, sat)
++check("BUCKET historical wall-regression witness", [C == 2, T == 1, r == 1, dt == -10, cost == 1],
++      updated < 0, sat)
++
++# ORCH-PENDING: arrivals after training's captured pending count must remain.
++n, a = Int("pending_start"), Int("arrivals_after_start")
++check("PENDING conservation", [n >= 0, a >= 0], n + a - n != a, unsat)
++check("PENDING historical reset witness", [n >= 0, a > 0], 0 != a, sat)
++
++# ORCH-STALE: a promotion must preserve the training snapshot epoch.
++epoch0, epoch1 = Int("baseline_epoch"), Int("current_epoch")
++gate_approves = Bool("gate_approves")
++new_guard = And(gate_approves, epoch0 == epoch1)
++check("STALE promotion blocked after rollback", [epoch1 > epoch0, gate_approves], new_guard, unsat)
++check("STALE historical approval permits stale state", [epoch1 > epoch0, gate_approves], gate_approves, sat)
++
++# ORCH-SCOPE: a cached result produced within a different contract is ineligible.
++k_stored, k_requested, ev = map(Int, ["stored_k", "requested_k", "evidence_count"])
++check("CACHE scoped cardinality", [k_stored >= 0, k_requested == k_stored, ev >= 0, ev <= k_stored],
++      ev > k_requested, unsat)
++check("CACHE historical unscoped witness", [k_stored >= 1, k_requested >= 1, ev >= 0, ev <= k_stored],
++      ev > k_requested, sat)
++check("CACHE scoped model/knowledge epoch", [epoch0 != epoch1], epoch0 == epoch1, unsat)
++
++# ORCH-CAPACITY: no invalid pop at zero, and size <= capacity under append/replace.
++cap, size = Int("entry_capacity"), Int("cache_size")
++replacing = Bool("replacing")
++after_remove = size - If(replacing, 1, 0)
++new_size = If(cap == 0, size, If(after_remove >= cap, after_remove - 1, after_remove) + 1)
++check("CACHE bounded size", [cap >= 0, size >= 0, size <= cap, If(replacing, size >= 1, True)],
++      Not(And(new_size >= 0, new_size <= cap)), unsat)
++check("CACHE historical zero-capacity pop", [cap == 0, size == 0], size >= cap, sat)
+diff --git a/tests/test_audit_orchestration.py b/tests/test_audit_orchestration.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..05536d0323e325d8439c0a2677aae13f1a69819a
+--- /dev/null
++++ b/tests/test_audit_orchestration.py
+@@ -0,0 +1,265 @@
++"""Offline synthetic regression tests for orchestration contracts."""
++import threading
++import unittest
++from types import SimpleNamespace
++from unittest.mock import patch
++import torch
++
++from orchestration.async_queue import TokenBucketRateLimiter
++from orchestration.coalescer import RequestCoalescer
++from orchestration.semantic_cache import SemanticCache
++from orchestration.loop_orchestrator import ContinualLearningOrchestrator
++from retrieval.schemas import SearchResult
++from evaluation.statistical_gating import GateDecision
++
++
++class LocalRetriever:
++    def __init__(self, ids=("one", "two")):
++        self.ids = list(ids)
++    def __len__(self):
++        return len(self.ids)
++    def retrieve(self, query, top_k=3):
++        return [SearchResult(doc_id=i, text=i, score=1.0) for i in self.ids[:top_k]]
++    def add_documents(self, documents):
++        self.ids.extend(doc.doc_id for doc in documents)
++
++
++class LocalReplay:
++    def __init__(self, samples=("anchor",)):
++        self.samples = list(samples)
++    def __len__(self):
++        return len(self.samples)
++    def sample_batch(self, batch_size):
++        return self.samples[:batch_size]
++    def add_web_sample(self, sample):
++        self.samples.append(sample.text)
++        return True
++
++
++class GoodCitation:
++    def verify_response(self, **kwargs):
++        return SimpleNamespace(factual_sentences=0)
++
++
++class Gate:
++    def __init__(self, decision):
++        self.decision = decision
++    def evaluate_candidate(self, **kwargs):
++        return SimpleNamespace(to_dict=lambda: {"gate_decision": self.decision.value})
++
++
++class MutableModel:
++    def __init__(self, value):
++        self.value = value
++    def generate(self, text):
++        return self.value
++
++
++def make_orch(**kwargs):
++    defaults = dict(
++        active_model="initial",
++        anchor_model="anchor",
++        retriever=LocalRetriever(),
++        replay_buffer=LocalReplay(),
++        citation_verifier=GoodCitation(),
++        benchmark_suite=Gate(GateDecision.PROCEED_DEPLOY),
++    )
++    defaults.update(kwargs)
++    return ContinualLearningOrchestrator(**defaults)
++
++
++class TestOrchestrationAudit(unittest.TestCase):
++    def test_empty_dependencies_preserved(self):
++        cache = SemanticCache()
++        retrieval = LocalRetriever(())
++        replay = LocalReplay(())
++        o = make_orch(semantic_cache=cache, retriever=retrieval, replay_buffer=replay)
++        self.assertIs(o.semantic_cache, cache)
++        self.assertIs(o.retriever, retrieval)
++        self.assertIs(o.replay_buffer, replay)
++
++    def test_top_k_is_respected_on_cache_hit(self):
++        o = make_orch()
++        fn = lambda q, docs, model: ",".join(d.doc_id for d in docs)
++        self.assertEqual(len(o.process_query("same query", top_k=2, generator_fn=fn)["evidence"]), 2)
++        self.assertEqual(len(o.process_query("same query", top_k=1, generator_fn=fn)["evidence"]), 1)
++
++    def test_ingestion_invalidates_prior_response(self):
++        o = make_orch(retriever=LocalRetriever(("old",)))
++        fn = lambda q, docs, model: ",".join(d.doc_id for d in docs)
++        o.process_query("query", top_k=2, generator_fn=fn)
++        self.assertEqual(o.ingest_coalesced_knowledge(lambda qs: ["new valid document"], force_drain=True), 1)
++        self.assertEqual(len(o.process_query("query", top_k=2, generator_fn=fn)["evidence"]), 2)
++
++    def test_inflight_response_reports_snapshot_version(self):
++        o = make_orch(active_model="current", anchor_model="anchor")
++        o.model_version = 2
++        entered, release = threading.Event(), threading.Event()
++        result = []
++        def generate(q, docs, model):
++            entered.set()
++            if not release.wait(3):
++                raise TimeoutError("test wait")
++            return model
++        def run():
++            result.append(o.process_query("query", generator_fn=generate))
++        t = threading.Thread(target=run)
++        t.start()
++        try:
++            self.assertTrue(entered.wait(3))
++            o.rollback_to_anchor()
++        finally:
++            release.set()
++            t.join(3)
++        self.assertFalse(t.is_alive())
++        self.assertEqual(result[0]["response"], "current")
++        self.assertEqual(result[0]["model_version"], 2)
++
++    def test_inflight_response_does_not_repopulate_after_rollback(self):
++        o = make_orch(active_model="current", anchor_model="anchor")
++        o.model_version = 2
++        entered, release = threading.Event(), threading.Event()
++        def generate(q, docs, model):
++            entered.set()
++            if not release.wait(3):
++                raise TimeoutError("test wait")
++            return model
++        t = threading.Thread(target=lambda: o.process_query("query", generator_fn=generate))
++        t.start()
++        try:
++            self.assertTrue(entered.wait(3))
++            o.rollback_to_anchor()
++        finally:
++            release.set()
++            t.join(3)
++        self.assertFalse(t.is_alive())
++        result = o.process_query("query", generator_fn=lambda q, docs, model: model)
++        self.assertEqual(result["response"], "anchor")
++
++    def test_private_candidate_rejection_does_not_mutate_active_model(self):
++        model = MutableModel("original")
++        o = make_orch(active_model=model, anchor_model=model,
++                      benchmark_suite=Gate(GateDecision.BLOCK_RELEASE))
++        def train(candidate, batch):
++            candidate.value = "modified"
++            return candidate
++        r = o.execute_continual_learning_cycle(force=True, train_fn=train)
++        self.assertEqual(r["status"], "REJECTED")
++        self.assertIs(o.active_model, model)
++        self.assertEqual(o.active_model.value, "original")
++        self.assertEqual(o.anchor_model.value, "original")
++
++    def test_arrivals_during_training_remain_pending(self):
++        o = make_orch(active_model=MutableModel("original"))
++        o.new_web_samples_since_train = 1
++        def train(candidate, batch):
++            o.coalescer.add_query("new query while training")
++            self.assertEqual(o.ingest_coalesced_knowledge(lambda qs: ["new sample"], force_drain=True), 1)
++            return candidate
++        r = o.execute_continual_learning_cycle(force=True, train_fn=train)
++        self.assertEqual(r["status"], "PROMOTED")
++        self.assertEqual(o.new_web_samples_since_train, 1)
++
++    def test_stale_training_cannot_undo_rollback(self):
++        o = make_orch(active_model=MutableModel("current"), anchor_model=MutableModel("anchor"))
++        o.model_version = 2
++        def train(candidate, batch):
++            o.rollback_to_anchor()
++            return candidate
++        r = o.execute_continual_learning_cycle(force=True, train_fn=train)
++        self.assertNotEqual(r["status"], "PROMOTED")
++        self.assertIs(o.active_model, o.anchor_model)
++        self.assertEqual(o.model_version, 0)
++
++    def test_answer_fallback_considers_multiline_plain_text(self):
++        source = SearchResult(doc_id="d", score=1.0,
++                              text="An introductory note.\nRibosomes synthesize proteins.")
++        answer = ContinualLearningOrchestrator._extractive_fallback("What synthesizes proteins?", [source])
++        self.assertEqual(answer, "Ribosomes synthesize proteins. [1]")
++
++    def test_explicit_model_uses_distinct_cache_context(self):
++        o = make_orch()
++        fn = lambda q, docs, model: model
++        o.process_query("query", active_model="model A", generator_fn=fn)
++        result = o.process_query("query", active_model="model B", generator_fn=fn)
++        self.assertEqual(result["response"], "model B")
++
++    def test_concurrent_training_is_not_double_started(self):
++        o = make_orch(active_model=MutableModel("original"))
++        entered, release = threading.Event(), threading.Event()
++        result = []
++        def train(candidate, batch):
++            entered.set()
++            if not release.wait(3):
++                raise TimeoutError("test wait")
++            return candidate
++        t = threading.Thread(target=lambda: result.append(o.execute_continual_learning_cycle(force=True, train_fn=train)))
++        t.start()
++        try:
++            self.assertTrue(entered.wait(3))
++            other = o.execute_continual_learning_cycle(force=True, train_fn=lambda candidate,batch: candidate)
++            self.assertEqual(other["status"], "SKIPPED")
++            self.assertEqual(other["reason"], "TRAINING_ALREADY_RUNNING")
++        finally:
++            release.set()
++            t.join(3)
++        self.assertFalse(t.is_alive())
++        self.assertEqual(result[0]["status"], "PROMOTED")
++        self.assertEqual(o.training_cycles_completed, 1)
++
++    def test_cache_ttl_resists_wall_clock_rollback(self):
++        cache = SemanticCache(ttl_seconds=1, embedder=lambda q: [1.0, 0.0])
++        with patch("orchestration.semantic_cache.time.time", side_effect=[100.0, 90.0]), \
++             patch("orchestration.semantic_cache.time.monotonic", side_effect=[100.0, 102.0]):
++            cache.put("q", "response")
++            self.assertIsNone(cache.lookup("q"))
++
++    def test_cache_mutable_metadata_isolated(self):
++        cache = SemanticCache(embedder=lambda q: [1.0, 0.0])
++        metadata = {"docs": [{"id": "original"}]}
++        cache.put("q", "response", metadata)
++        metadata["docs"][0]["id"] = "changed"
++        found = cache.lookup("q")
++        self.assertEqual(found[2]["docs"][0]["id"], "original")
++        found[2]["docs"][0]["id"] = "other change"
++        self.assertEqual(cache.lookup("q")[2]["docs"][0]["id"], "original")
++
++    def test_exact_key_replaced(self):
++        cache = SemanticCache(embedder=lambda q: [1.0, 0.0])
++        cache.put("q", "first")
++        cache.put("q", "second")
++        self.assertEqual(cache.lookup("q")[0], "second")
++
++    def test_single_component_embedding(self):
++        cache = SemanticCache(embedder=lambda q: torch.tensor([2.0]))
++        cache.put("q", "answer")
++        self.assertEqual(cache.lookup("q")[0], "answer")
++
++    def test_zero_capacity_does_not_crash(self):
++        cache = SemanticCache(max_entries=0, embedder=lambda q: [1.0, 0.0])
++        cache.put("q", "response")
++        self.assertEqual(len(cache), 0)
++
++    def test_bucket_resists_wall_clock_rollback(self):
++        with patch("orchestration.async_queue.time.time", side_effect=[100.0, 100.0, 90.0]), \
++             patch("orchestration.async_queue.time.monotonic", side_effect=[100.0, 100.0, 100.0]):
++            limiter = TokenBucketRateLimiter(rate_per_second=1, burst_limit=2)
++            self.assertTrue(limiter.allow())
++            self.assertTrue(limiter.allow())
++            self.assertEqual(limiter.tokens, 0.0)
++
++    def test_bucket_cannot_be_refilled_by_negative_cost(self):
++        limiter = TokenBucketRateLimiter(rate_per_second=0, burst_limit=2)
++        with self.assertRaises(ValueError):
++            limiter.allow(-1.0)
++        self.assertEqual(limiter.tokens, 2)
++
++    def test_coalescer_resists_wall_clock_rollback(self):
++        with patch("orchestration.coalescer.time.time", side_effect=[100.0, 90.0]), \
++             patch("orchestration.coalescer.time.monotonic", side_effect=[100.0, 101.0]):
++            c = RequestCoalescer(debounce_window_seconds=1)
++            c.add_query("query")
++            self.assertEqual(c.drain_coalesced_queries(), ["query"])
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_data_audit_regressions.py b/tests/test_data_audit_regressions.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..94c285ab7ca961ee7f714da487528583ae01bd07
+--- /dev/null
++++ b/tests/test_data_audit_regressions.py
+@@ -0,0 +1,132 @@
++"""Offline regressions for curation, replay and provenance invariants."""
++import itertools
++import tempfile
++import unittest
++from pathlib import Path
++from unittest.mock import patch
++
++import numpy as np
++
++from core.schemas import ScrapedDocumentSchema
++from curation.filters import C4QualityFilter
++from curation.minhash_lsh import MinHashLSH
++from curation.replay_buffer import ExperienceReplayBuffer
++from ingestion.provenance import ProvenanceLogger
++from training.m1_bigram.tokenizer import CharTokenizer
++
++
++class DataAuditRegressions(unittest.TestCase):
++    def test_replay_clear_resets_deduplication_state(self):
++        buffer = ExperienceReplayBuffer(guard_model_collapse=False)
++        self.assertEqual(buffer.add_web_data(["web source"]), 1)
++        buffer.add_anchor_data(["anchor source"])
++        buffer.clear()
++        self.assertEqual(len(buffer), 0)
++        self.assertEqual(buffer.add_web_data(["web source"]), 1)
++        self.assertEqual(buffer.add_anchor_data(["anchor source"]), 1)
++
++    def test_replay_export_singletons_do_not_leak_between_splits(self):
++        # Bounded exhaustive check: 0..3 distinct single-char documents per pool.
++        # Anchor alphabets disjoint from web; whitespace token is a delimiter.
++        for n_anchor, n_web in itertools.product(range(4), repeat=2):
++            if n_anchor + n_web < 2:
++                continue
++            with self.subTest(n_anchor=n_anchor, n_web=n_web), tempfile.TemporaryDirectory() as tmpdir:
++                buffer = ExperienceReplayBuffer(guard_model_collapse=False, seed=42)
++                anchors = list("ABC"[:n_anchor])
++                webs = list("xyz"[:n_web])
++                buffer.add_anchor_data(anchors)
++                buffer.add_web_data(webs)
++                tok = CharTokenizer(" ".join(anchors + webs))
++                train, val = buffer.export_sharded_binaries(tok, tmpdir, target_tokens=1000)
++                train_text = tok.decode(np.fromfile(train, dtype=np.uint16).tolist())
++                val_text = tok.decode(np.fromfile(val, dtype=np.uint16).tolist())
++                a = set(train_text) - {" "}
++                b = set(val_text) - {" "}
++                self.assertTrue(a and b)
++                self.assertEqual(a & b, set())
++
++    def test_replay_reports_insufficient_unique_documents(self):
++        buffer = ExperienceReplayBuffer(guard_model_collapse=False)
++        buffer.add_anchor_data(["single document"])
++        with tempfile.TemporaryDirectory() as tmpdir:
++            with self.assertRaisesRegex(ValueError, "distinct"):
++                buffer.export_sharded_binaries(output_dir=tmpdir)
++
++    def test_replay_rejects_invalid_partition_ratio(self):
++        buffer = ExperienceReplayBuffer(guard_model_collapse=False)
++        buffer.add_anchor_data(["alpha", "beta"])
++        with tempfile.TemporaryDirectory() as tmpdir:
++            for ratio in (-0.1, 0.0, 1.0, 1.1):
++                with self.subTest(ratio=ratio):
++                    with self.assertRaisesRegex(ValueError, "train_val_split"):
++                        buffer.export_sharded_binaries(output_dir=tmpdir, train_val_split=ratio)
++
++    def test_replay_tokenizer_does_not_require_space_character(self):
++        buffer = ExperienceReplayBuffer(guard_model_collapse=False)
++        buffer.add_anchor_data(["aaa", "bbb"])
++        tok = CharTokenizer("ab")
++        with tempfile.TemporaryDirectory() as tmpdir:
++            train, val = buffer.export_sharded_binaries(tok, tmpdir, target_tokens=50)
++            self.assertEqual(set(tok.decode(np.fromfile(train, dtype=np.uint16).tolist())), {"a"})
++            self.assertEqual(set(tok.decode(np.fromfile(val, dtype=np.uint16).tolist())), {"b"})
++
++    def test_ngram_dominance_matches_exact_finite_reference(self):
++        filt = C4QualityFilter()
++        # All binary strings of length 0..7, n=1..5; exact direct oracle.
++        for length in range(8):
++            for letters in itertools.product("ab", repeat=length):
++                s = "".join(letters)
++                for n in range(1, 6):
++                    spans = [s[i:i+n] for i in range(len(s)-n+1)]
++                    expected = max((spans.count(x) for x in spans), default=0) / (len(spans) or 1)
++                    self.assertEqual(filt._compute_char_ngram_repetition(s,n), expected, (s,n))
++
++    def test_minhash_reports_actual_maximum_of_lsh_candidates(self):
++        index = MinHashLSH(num_perm=4, num_bands=2, threshold=0.5)
++        # Inject a deterministic candidate order, avoiding hash randomization.
++        index.signatures = {"weaker":[1,2,9,9], "exact":[1,2,3,4]}
++        with patch.object(index, "query_candidates", return_value=["weaker", "exact"]):
++            self.assertEqual(index.is_duplicate([1,2,3,4]), (True, 1.0, "exact"))
++
++    def test_provenance_reload_replaces_memory_index_and_skips_invalid_rows(self):
++        with tempfile.TemporaryDirectory() as tmpdir:
++            path = Path(tmpdir) / "manifest.jsonl"
++            logger = ProvenanceLogger(str(path))
++            one = ScrapedDocumentSchema(raw_html="first", url="https://example.invalid/one")
++            two = ScrapedDocumentSchema(raw_html="second", url="https://example.invalid/two")
++            logger.record_document(one, "mock")
++            logger.record_document(two, "mock")
++            second = path.read_text().splitlines()[1]
++            path.write_text("null\n" + second + "\n[1,2]\n{\n")
++            self.assertEqual(logger.load_manifest(), 1)
++            self.assertFalse(logger.is_seen_url(one.url))
++            self.assertTrue(logger.is_seen_url(two.url))
++            self.assertEqual(logger.get_stats()["total_records"], 1)
++
++    def test_provenance_failed_append_does_not_publish_in_memory(self):
++        with tempfile.TemporaryDirectory() as tmpdir:
++            path = Path(tmpdir) / "manifest.jsonl"
++            logger = ProvenanceLogger(str(path))
++            doc = ScrapedDocumentSchema(raw_html="body", url="https://example.invalid/doc")
++            with patch("builtins.open", side_effect=OSError("synthetic disk failure")):
++                with self.assertRaises(OSError):
++                    logger.record_document(doc, "mock")
++            self.assertEqual(logger.get_stats()["total_records"], 0)
++            self.assertFalse(logger.is_seen_url(doc.url))
++            self.assertFalse(logger.is_seen_hash(doc.sha256_hash))
++
++    def test_provenance_failed_clear_keeps_in_memory_index(self):
++        with tempfile.TemporaryDirectory() as tmpdir:
++            path = Path(tmpdir) / "manifest.jsonl"
++            logger = ProvenanceLogger(str(path))
++            doc = ScrapedDocumentSchema(raw_html="body", url="https://example.invalid/doc")
++            logger.record_document(doc, "mock")
++            with patch.object(Path, "write_text", side_effect=OSError("synthetic disk failure")):
++                with self.assertRaises(OSError):
++                    logger.clear()
++            self.assertEqual(logger.get_stats()["total_records"], 1)
++            self.assertTrue(logger.is_seen_url(doc.url))
++
++if __name__ == "__main__":
++    unittest.main(verbosity=2)
+diff --git a/tests/test_data_audit_round2.py b/tests/test_data_audit_round2.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..a2114a5df1c255b6b633b0f9e7bb192c3f4fa163
+--- /dev/null
++++ b/tests/test_data_audit_round2.py
+@@ -0,0 +1,160 @@
++"""Additional offline contract regressions on replay and JSONL restart state."""
++import asyncio
++import tempfile
++import unittest
++from pathlib import Path
++from unittest.mock import AsyncMock, patch
++
++from apps.live_knowledge import LiveKnowledgeService
++from core.schemas import ScrapedDocumentSchema
++from curation.minhash_lsh import MinHashLSH
++from curation.orchestrator import ContinualDataOrchestrator
++from curation.replay_buffer import ExperienceReplayBuffer, ReplaySample
++from ingestion.provenance import ProvenanceLogger
++from ingestion.router import QueryIntent
++from retrieval import HybridRetriever
++from training.m1_bigram.tokenizer import CharTokenizer
++
++
++TEXT_A = ("The garden is maintained by a group of volunteers in the neighborhood. "
++          "They grow vegetables during the summer and donate the ripe produce to a local charity. "
++          "Each member records which plants have been watered and shares the weekly schedule. "
++          "This organized approach allows the group to plan new activities without wasting resources.")
++TEXT_B = ("During the nineteenth century, new methods for measuring distance changed geography. "
++          "Surveyors used carefully calibrated instruments and recorded the position of each landmark. "
++          "Their maps provided a common reference for the engineers who constructed roads and bridges. "
++          "The surviving records continue to inspire historical studies of transport, settlement, and the local economy.")
++
++
++class Round2DataRegressions(unittest.TestCase):
++    def _collect(self, service, url, text):
++        doc = ScrapedDocumentSchema(raw_html=text, clean_markdown=text, url=url)
++        service.router.route_and_fetch = AsyncMock(
++            return_value=(QueryIntent.GENERAL_WEB, [doc])
++        )
++        result=asyncio.run(service.collect_and_index("synthetic offline query"))
++        self.assertEqual(result["indexed"],1)
++        return doc
++
++    def test_live_replay_metadata_survives_restart(self):
++        with tempfile.TemporaryDirectory() as tmpdir:
++            root=Path(tmpdir)
++            def start():
++                return LiveKnowledgeService(HybridRetriever(),root/"corpus.jsonl", root/"manifest.jsonl")
++            service=start()
++            doc=self._collect(service,"https://example.invalid/a",TEXT_A)
++            before=service.replay_buffer.web_pool[0]
++            after=start().replay_buffer.web_pool[0]
++            self.assertEqual((before.doc_id,before.url,before.text),(after.doc_id,after.url,after.text))
++            self.assertEqual(after.doc_id,doc.sha256_hash)
++            self.assertEqual(after.url,doc.url)
++
++    def test_live_recovery_after_torn_jsonl_record_and_following_append(self):
++        with tempfile.TemporaryDirectory() as tmpdir:
++            root=Path(tmpdir)
++            def start():
++                return LiveKnowledgeService(HybridRetriever(),root/"corpus.jsonl", root/"manifest.jsonl")
++            service=start()
++            self._collect(service,"https://example.invalid/a",TEXT_A)
++            with (root/"corpus.jsonl").open("ab") as out:
++                out.write(b'{"url":"unfinished\xff')
++            restarted=start()
++            self.assertEqual(len(restarted.retriever),1)
++            self._collect(restarted,"https://example.invalid/b",TEXT_B)
++            reloaded=start()
++            self.assertEqual(len(reloaded.retriever),2)
++            self.assertEqual(reloaded.replay_buffer.get_stats()["web_count"],2)
++
++    def test_provenance_append_after_torn_record_preserves_new_valid_entry(self):
++        with tempfile.TemporaryDirectory() as tmpdir:
++            path=Path(tmpdir)/"manifest.jsonl"
++            log=ProvenanceLogger(str(path))
++            first=ScrapedDocumentSchema(raw_html="a",url="https://example.invalid/a")
++            second=ScrapedDocumentSchema(raw_html="b",url="https://example.invalid/b")
++            log.record_document(first,"mock")
++            with path.open("ab") as out:
++                out.write(b'{"url":"unfinished\xff')
++            log=ProvenanceLogger(str(path))
++            log.record_document(second,"mock")
++            restarted=ProvenanceLogger(str(path))
++            self.assertEqual(restarted.get_stats()["total_records"],2)
++            self.assertTrue(restarted.is_seen_url(second.url))
++
++    def test_replay_anchor_is_not_mutated_through_caller_alias_or_batch(self):
++        buf=ExperienceReplayBuffer(guard_model_collapse=False)
++        source=ReplaySample("original",tokens=[1],metadata={"nested":[2]})
++        buf.add_anchor_sample(source)
++        source.text="edited"
++        source.tokens.append(3)
++        source.metadata["nested"].append(4)
++        first=buf.sample_replay_batch(1)[0]
++        self.assertEqual((first.text,first.tokens,first.metadata),("original",[1],{"nested":[2]}))
++        first.text="corrupt"
++        first.tokens.append(5)
++        first.metadata["nested"].append(6)
++        second=buf.sample_replay_batch(1)[0]
++        self.assertEqual((second.text,second.tokens,second.metadata),("original",[1],{"nested":[2]}))
++
++    def test_lsh_replacing_signature_removes_old_bands_and_copies_input(self):
++        idx=MinHashLSH(num_perm=4,num_bands=2)
++        old=[1,2,3,4]
++        new=[11,12,13,14]
++        idx.index("doc",old)
++        idx.index("doc",new)
++        self.assertNotIn("doc",idx.query_candidates(old))
++        self.assertIn("doc",idx.query_candidates(new))
++        snapshot=new.copy()
++        new[0]=99
++        self.assertEqual(idx.signatures["doc"],snapshot)
++        idx.index("doc",snapshot)
++        self.assertTrue(all(bucket.count("doc")<=1 for bucket in idx.buckets.values()))
++
++    def test_orchestrator_keeps_explicit_empty_replay_instance(self):
++        buffer=ExperienceReplayBuffer(anchor_ratio=.33,seed=123)
++        orch=ContinualDataOrchestrator(replay_buffer=buffer)
++        self.assertIs(orch.replay,buffer)
++
++    def test_reload_with_only_valid_rows_replaces_memory_index(self):
++        with tempfile.TemporaryDirectory() as tmpdir:
++            path=Path(tmpdir)/"manifest.jsonl"
++            log=ProvenanceLogger(str(path))
++            first=ScrapedDocumentSchema(raw_html="a",url="https://example.invalid/a")
++            second=ScrapedDocumentSchema(raw_html="b",url="https://example.invalid/b")
++            log.record_document(first,"mock")
++            log.record_document(second,"mock")
++            path.write_bytes(path.read_bytes().splitlines()[1]+b"\n")
++            self.assertEqual(log.load_manifest(),1)
++            self.assertFalse(log.is_seen_url(first.url))
++            self.assertTrue(log.is_seen_url(second.url))
++            self.assertEqual(log.get_stats()["unique_hashes"],1)
++
++    def test_auto_tokenizer_covers_characters_beyond_first_twenty(self):
++        buffer=ExperienceReplayBuffer(guard_model_collapse=False)
++        buffer.add_anchor_data([f"anchor {i}" for i in range(20)]+["Ω"])
++        captured=[]
++        real=CharTokenizer
++        def capture(chars):
++            captured.append(set(chars))
++            return real(chars)
++        with tempfile.TemporaryDirectory() as tmpdir, patch("curation.replay_buffer.CharTokenizer",side_effect=capture):
++            buffer.export_sharded_binaries(output_dir=tmpdir,target_tokens=80)
++        self.assertEqual(captured,[set(" ".join([f"anchor {i}" for i in range(20)]+["Ω"]))])
++
++    def test_unencodable_replay_split_fails_finitely(self):
++        class BudgetTokenizer(CharTokenizer):
++            count=0
++            def encode(self,text):
++                self.count+=1
++                if self.count>50:
++                    raise RuntimeError("No progress after 50 calls")
++                return super().encode(text)
++        buffer=ExperienceReplayBuffer(guard_model_collapse=False)
++        buffer.add_anchor_data(["aaaa","bbbb"])
++        tok=BudgetTokenizer("a ")
++        with tempfile.TemporaryDirectory() as tmpdir:
++            with self.assertRaisesRegex(ValueError,"encodable"):
++                buffer.export_sharded_binaries(tok,tmpdir,target_tokens=50)
++
++
++if __name__=="__main__":
++    unittest.main()
+diff --git a/tests/test_dense_retrieval_audit.py b/tests/test_dense_retrieval_audit.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..8a6a0aee0f3e474bff1804d7ee20bc7ad682c519
+--- /dev/null
++++ b/tests/test_dense_retrieval_audit.py
+@@ -0,0 +1,69 @@
++"""Offline mathematical and state-consistency contracts for retrieval."""
++import unittest
++
++import numpy as np
++import torch
++
++from retrieval import DenseEmbeddingIndex, HybridRetriever, RetrievalDocument
++
++
++class TestDenseNumericalContracts(unittest.TestCase):
++    def test_one_dimensional_embedding_representations_are_equivalent(self):
++        for vector in ([2.0], np.array([2.0]), torch.tensor([2.0])):
++            with self.subTest(type=type(vector)):
++                idx = DenseEmbeddingIndex(dim=1, device=torch.device("cpu"))
++                idx.add_document(RetrievalDocument("d", "document"), embedding=vector)
++                scores = idx.search(vector, top_k=1)
++                self.assertAlmostEqual(scores[0].score, 1.0, places=6)
++
++    def test_cosine_is_invariant_to_finite_positive_scaling(self):
++        base = [1.0, 2.0]
++        for scale in (1e-30, 1.0, 1e30):
++            with self.subTest(scale=scale):
++                idx = DenseEmbeddingIndex(dim=2, device=torch.device("cpu"))
++                idx.add_document(RetrievalDocument("d", "document"), embedding=[scale*x for x in base])
++                self.assertAlmostEqual(idx.search(base)[0].score, 1.0, places=6)
++
++    def test_cosine_matches_float64_reference_on_extreme_vectors(self):
++        vectors = ([1e30, 1e30], [1e-30, 2e-30], [1.0, 3.0], [0.0, 0.0])
++        query = np.array([2.0, 1.0], dtype=np.float64)
++        idx = DenseEmbeddingIndex(dim=2, device=torch.device("cpu"))
++        for i, vector in enumerate(vectors):
++            idx.add_document(RetrievalDocument(str(i), "document"), embedding=vector)
++        observed = {res.doc_id: res.score for res in idx.search(query, top_k=4)}
++        for i, vector in enumerate(vectors):
++            v = np.array(vector, dtype=np.float64)
++            expected = 0.0 if not np.any(v) else np.dot(v/np.linalg.norm(v), query/np.linalg.norm(query))
++            self.assertAlmostEqual(observed[str(i)], expected, places=6)
++
++
++class TestRetrievalStateAndRanking(unittest.TestCase):
++    def test_rejected_dense_replacement_preserves_existing_record(self):
++        idx = DenseEmbeddingIndex(dim=2, device=torch.device("cpu"))
++        idx.add_document(RetrievalDocument("d", "original"), embedding=[1.0, 0.0])
++        with self.assertRaises(ValueError):
++            idx.add_document(RetrievalDocument("d", "replaced"), embedding=[1.0, 2.0, 3.0])
++        self.assertEqual(len(idx), 1)
++        self.assertEqual(idx.search([1.0, 0.0])[0].text, "original")
++
++    def test_rejected_hybrid_insert_preserves_index_consistency(self):
++        retriever = HybridRetriever(dense_index=DenseEmbeddingIndex(dim=2, device=torch.device("cpu")))
++        retriever.add_document(RetrievalDocument("d", "original"), embedding=[1.0, 0.0])
++        with self.assertRaises(ValueError):
++            retriever.add_document(RetrievalDocument("d", "replaced"), embedding=[1.0, 2.0, 3.0])
++        self.assertEqual([len(retriever), len(retriever.bm25), len(retriever.dense)], [1, 1, 1])
++        self.assertEqual(retriever.retrieve("original", query_embedding=[1.0, 0.0])[0].text, "original")
++
++    def test_rrf_respects_explicit_zero_smoothing(self):
++        retriever = HybridRetriever(dense_index=DenseEmbeddingIndex(dim=2, device=torch.device("cpu")))
++        retriever.add_document(RetrievalDocument("d", "relevant"), embedding=[1.0, 0.0])
++        score = retriever.retrieve("relevant", query_embedding=[1.0, 0.0], k_rrf=0)[0].score
++        self.assertAlmostEqual(score, 2.0) # 1/(0+1) + 1/(0+1)
++
++    def test_pure_lexical_blending_has_no_zero_weight_dense_candidates(self):
++        retriever = HybridRetriever(dense_index=DenseEmbeddingIndex(dim=2, device=torch.device("cpu")))
++        retriever.add_document(RetrievalDocument("d1", "cat"), embedding=[1.0, 0.0])
++        retriever.add_document(RetrievalDocument("d2", "rock"), embedding=[0.0, 1.0])
++        actual = retriever.retrieve("cat", query_embedding=[0.0, 1.0], fusion_mode="blend", alpha=1.0, top_k=2)
++        self.assertEqual([r.doc_id for r in actual], [r.doc_id for r in retriever.bm25.search("cat", top_k=2)])
++        self.assertEqual(retriever.retrieve("absent", query_embedding=[1.0, 0.0], fusion_mode="blend", alpha=1.0), [])
+diff --git a/tests/test_lifecycle_regressions.py b/tests/test_lifecycle_regressions.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..8b94660b2f55e8473d6596773c2a76970ade56ef
+--- /dev/null
++++ b/tests/test_lifecycle_regressions.py
+@@ -0,0 +1,170 @@
++"""Offline regression checks for the serving and deployment lifecycle."""
++import asyncio
++import json
++import tempfile
++import threading
++import unittest
++from pathlib import Path
++from types import SimpleNamespace
++from unittest.mock import Mock, patch
++
++import httpx
++
++from apps.server import create_app
++from apps.serving_manager import ModelServingManager
++from apps.learning_jobs import LearningJobManager
++from evaluation.rollback_orchestrator import RollbackOrchestrator
++
++
++class TestLifecycleRegressions(unittest.IsolatedAsyncioTestCase):
++    async def test_rollback_does_not_block_event_loop_waiting_for_query(self):
++        """A query can complete while rollback waits for its read context."""
++        manager = ModelServingManager("candidate", "anchor", model_version=2)
++        started = threading.Event()
++        release_query = threading.Event()
++        wait_entered = threading.Event()
++        original_wait = manager._writers_ok.wait
++
++        def bounded_wait(timeout=None):
++            # Bound the baseline wait to keep this regression test from hanging.
++            wait_entered.set()
++            if not original_wait(timeout=2.0):
++                raise TimeoutError("Rollback blocked while query completion needed the event loop")
++            return True
++
++        def process_query(**kwargs):
++            started.set()
++            if not release_query.wait(timeout=4):
++                raise TimeoutError("Test failed to release query")
++            return {"query": kwargs["query"], "response": kwargs["active_model"],
++                    "cached": False, "similarity": 0.0, "evidence": [],
++                    "model_version": 2}
++
++        orchestrator = SimpleNamespace(
++            active_model="candidate", anchor_model="anchor", model_version=2,
++            candidate_model=None, semantic_cache=Mock(), process_query=process_query,
++        )
++        client_transport = httpx.ASGITransport(app=create_app(orchestrator=orchestrator,
++                                                             serving_manager=manager))
++        async def wait_event(event):
++            deadline = asyncio.get_running_loop().time() + 3
++            while not event.is_set():
++                if asyncio.get_running_loop().time() >= deadline:
++                    self.fail("Timed out waiting for controlled test phase")
++                await asyncio.sleep(0.001)
++
++        with patch.object(manager._writers_ok, "wait", side_effect=bounded_wait):
++            async with httpx.AsyncClient(transport=client_transport, base_url="http://test") as client:
++                query_task = asyncio.create_task(client.post("/query", json={"query":"example"}))
++                try:
++                    await wait_event(started)
++                    rollback_task = asyncio.create_task(client.post("/models/rollback"))
++                    await wait_event(wait_entered)
++                    # This coroutine can only run promptly if the rollback wait
++                    # is off the event loop.
++                    release_query.set()
++                    rollback_result = await rollback_task
++                    query_result = await query_task
++                finally:
++                    release_query.set()
++        self.assertEqual(query_result.status_code, 200, query_result.text)
++        self.assertEqual(rollback_result.status_code, 200, rollback_result.text)
++        self.assertEqual(query_result.json()["model_version"], 2)
++        self.assertEqual(rollback_result.json()["model_version"], 0)
++        self.assertEqual(manager.get_active_model(), "anchor")
++
++
++    async def test_background_promotion_finishes_cache_transition_before_new_query(self):
++        """A response tagged as candidate must not be a previously cached anchor response."""
++        manager = ModelServingManager("anchor", "anchor")
++        clear_started = threading.Event()
++        clear_finish = threading.Event()
++        query_entered = threading.Event()
++        cache = {"answer": "anchor"}
++
++        def clear():
++            clear_started.set()
++            if not clear_finish.wait(timeout=4):
++                raise TimeoutError("Test failed to release cache transition")
++            cache.clear()
++
++        def process_query(**kwargs):
++            query_entered.set()
++            return {"query": kwargs["query"], "response": cache.get("answer", kwargs["active_model"]),
++                    "cached": "answer" in cache, "similarity": 0.0, "evidence": [],
++                    "model_version": 1}
++
++        async def collect(query):
++            return {"indexed": 0, "replay_stats": {"web_count": 5}}
++
++        orchestrator = SimpleNamespace(
++            active_model="anchor", anchor_model="anchor", model_version=1,
++            candidate_model=None, semantic_cache=SimpleNamespace(clear=clear),
++            process_query=process_query,
++        )
++        knowledge = SimpleNamespace(
++            replay_buffer=SimpleNamespace(get_stats=lambda: {"web_count": 5}),
++            collect_and_index=collect,
++        )
++        worker = SimpleNamespace(train_evaluate_and_package=lambda **kwargs:
++                                 {"status": "APPROVED", "ollama_model": "candidate"})
++        jobs = LearningJobManager()
++        transport = httpx.ASGITransport(app=create_app(
++            orchestrator=orchestrator, serving_manager=manager, live_knowledge=knowledge,
++            training_worker=worker, learning_jobs=jobs))
++        try:
++            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
++                queued = await client.post("/trigger_learning", json={"force": True})
++                self.assertEqual(queued.status_code, 200)
++                self.assertTrue(await asyncio.to_thread(clear_started.wait, 2))
++                query_task = asyncio.create_task(client.post("/query", json={"query": "example"}))
++                # Baseline admits this query during the incomplete transition.
++                # Fixed gateway queues it until the clear finishes.
++                await asyncio.to_thread(query_entered.wait, 0.5)
++                clear_finish.set()
++                response = await query_task
++                self.assertEqual(response.status_code, 200, response.text)
++                self.assertEqual(response.json()["model_version"], 2)
++                self.assertEqual(response.json()["response"], "candidate")
++                self.assertFalse(response.json()["cached"])
++        finally:
++            clear_finish.set()
++            jobs._executor.shutdown(wait=True)
++
++
++class TestPersistentLifecycle(unittest.TestCase):
++    def test_failed_persistence_does_not_publish_uncommitted_state(self):
++        """A failed file replacement must leave both snapshots unchanged."""
++        with tempfile.TemporaryDirectory() as tmp:
++            manager = RollbackOrchestrator(tmp)
++            manager.register_golden_anchor("anchor", "anchor.bin")
++            original = manager.state.to_dict()
++            state_file = Path(tmp) / manager.STATE_FILENAME
++            with patch("evaluation.rollback_orchestrator.os.replace",
++                       side_effect=OSError("synthetic persistence failure")):
++                with self.assertRaises(OSError):
++                    manager.promote_candidate("candidate", "candidate.bin")
++            self.assertEqual(manager.state.to_dict(), original)
++            self.assertEqual(json.loads(state_file.read_text()), original)
++            manager.promote_candidate("candidate", "candidate.bin")
++            self.assertEqual(manager.state.active_model_id, "candidate")
++            self.assertEqual(json.loads(state_file.read_text()), manager.state.to_dict())
++
++    def test_submission_failure_does_not_leave_a_phantom_active_job(self):
++        jobs = LearningJobManager()
++        try:
++            # Simulate a transient executor rejection before a task is queued.
++            with patch.object(jobs._executor, "submit", side_effect=RuntimeError("synthetic executor rejection")):
++                with self.assertRaises(RuntimeError):
++                    jobs.submit(lambda: {"status": "BLOCKED"}, lambda _: 2)
++            self.assertIsNone(jobs.active_job_id())
++            job_id, created = jobs.submit(lambda: {"status": "BLOCKED"}, lambda _: 2)
++            self.assertTrue(created)
++            jobs._future.result(timeout=2)
++            self.assertEqual(jobs.get(job_id)["status"], "BLOCKED")
++        finally:
++            jobs._executor.shutdown(wait=True)
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/tests/test_release_generation.py b/tests/test_release_generation.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..3c900bfd782dd05b36a4633fdff59a97b5f2c4e3
+--- /dev/null
++++ b/tests/test_release_generation.py
+@@ -0,0 +1,84 @@
++"""A statistical approval must refer to the serving generation it replaces."""
++import asyncio
++import threading
++import unittest
++from types import SimpleNamespace
++from unittest.mock import Mock
++
++import httpx
++
++from apps.server import create_app
++from apps.serving_manager import ModelServingManager, StaleModelApprovalError
++from apps.learning_jobs import LearningJobManager
++from evaluation.benchmark_suite import GoldenBenchmarkSuite
++from evaluation.statistical_gating import GateDecision, StatisticalReleaseGate
++
++
++class TestReleaseGeneration(unittest.IsolatedAsyncioTestCase):
++    async def test_promotion_rejects_approval_for_replaced_baseline(self):
++        """A rollback during training changes the baseline; never apply obsolete approval."""
++        suite=GoldenBenchmarkSuite.load_default_suite()
++        gate=StatisticalReleaseGate(bootstrap_samples=500,random_seed=42,
++                                    paired_delta_std=0.02,min_improvement_delta=0.02)
++        scores={name:{case.case_id:value for case in suite.cases}
++                for name,value in (("previous",3.8),("candidate",4.6),("anchor",4.8))}
++        prior=gate.evaluate_gate(suite=suite,candidate_scores=scores["candidate"],
++                                 baseline_scores=scores["previous"])
++        current=gate.evaluate_gate(suite=suite,candidate_scores=scores["candidate"],
++                                   baseline_scores=scores["anchor"])
++        self.assertEqual(prior.decision,GateDecision.PROCEED_DEPLOY)
++        self.assertNotEqual(current.decision,GateDecision.PROCEED_DEPLOY)
++
++        started=threading.Event()
++        release=threading.Event()
++        seen=[]
++        def train(*,baseline_model):
++            seen.append(baseline_model)
++            started.set()
++            if not release.wait(4):
++                raise TimeoutError("test worker was not released")
++            report=gate.evaluate_gate(suite=suite,candidate_scores=scores["candidate"],
++                                      baseline_scores=scores[baseline_model])
++            if report.decision == GateDecision.PROCEED_DEPLOY:
++                return {"status":"APPROVED","ollama_model":"candidate","baseline_model":baseline_model}
++            return {"status":"BLOCKED","baseline_model":baseline_model}
++        manager=ModelServingManager("previous","anchor",model_version=2)
++        orch=SimpleNamespace(active_model="previous",anchor_model="anchor",
++                             model_version=2,candidate_model=None,semantic_cache=Mock())
++        knowledge=SimpleNamespace(replay_buffer=SimpleNamespace(get_stats=lambda:{"web_count":5}))
++        worker=SimpleNamespace(train_evaluate_and_package=train)
++        jobs=LearningJobManager()
++        app=create_app(orchestrator=orch,serving_manager=manager,
++                       live_knowledge=knowledge,training_worker=worker,learning_jobs=jobs)
++        try:
++            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url="http://test") as client:
++                queued=await client.post("/trigger_learning",json={"force":True})
++                self.assertEqual(queued.status_code,200,queued.text)
++                self.assertTrue(await asyncio.to_thread(started.wait,2))
++                rolled=await client.post("/models/rollback")
++                self.assertEqual(rolled.status_code,200,rolled.text)
++                release.set()
++                await asyncio.to_thread(jobs._future.result,2)
++                receipt=await client.get("/learning/jobs/"+queued.json()["job_id"])
++                self.assertEqual(receipt.status_code,200,receipt.text)
++                self.assertEqual(seen,["previous"])
++                self.assertEqual(manager.get_active_model(),"anchor")
++                self.assertEqual(manager.model_version,0)
++                self.assertEqual(receipt.json()["status"],"BLOCKED")
++        finally:
++            release.set()
++            jobs._executor.shutdown(wait=True)
++
++
++    def test_reused_version_does_not_reuse_approval_generation(self):
++        manager = ModelServingManager("previous", "anchor", model_version=2)
++        model, generation = manager.get_generation_snapshot()
++        self.assertEqual(model, "previous")
++        manager.rollback_to_anchor()
++        manager.promote_candidate("previous", new_version=2)
++        # Both model reference and public version match the old snapshot.
++        # A generation token distinguishes the intervening transitions.
++        with self.assertRaises(StaleModelApprovalError):
++            manager.promote_candidate("stale", expected_generation=generation)
++        self.assertEqual(manager.get_active_model(), "previous")
++        self.assertEqual(manager.model_version, 2)
+diff --git a/tests/test_retrieval_audit_correctness.py b/tests/test_retrieval_audit_correctness.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..134d957e1cb25e29c541d14e2cc550d929191e50
+--- /dev/null
++++ b/tests/test_retrieval_audit_correctness.py
+@@ -0,0 +1,173 @@
++"""Offline regression tests for citation attribution and ingestion data contracts."""
++from itertools import combinations, product
++import unittest
++
++from evaluation.citation_verifier import CitationVerifier
++from ingestion.sources.duckduckgo import DuckDuckGoSource
++
++
++class TestCitationAttribution(unittest.TestCase):
++    def setUp(self):
++        self.verifier = CitationVerifier()
++
++    def test_sentence_spans_preserve_offsets_and_original_abbreviations(self):
++        text = "Dr. Ada published results [1]. Subsequent evidence [2] confirmed them."
++        spans = self.verifier.split_sentences_safely(text)
++        self.assertEqual(len(spans), 2)
++        for sentence, start, end in spans:
++            self.assertEqual(sentence, text[start:end].strip())
++        self.assertEqual(spans[0][0], "Dr. Ada published results [1].")
++        claims = self.verifier.segment_claims(text)
++        self.assertEqual([[c.normalized_indices for c in s.citations] for s in claims], [[["1"]], [["2"]]])
++
++    def test_citation_not_shared_with_previous_sentence(self):
++        text = "The result is stable. Data [2] remains valid."
++        claims = self.verifier.segment_claims(text)
++        self.assertEqual([len(c.citations) for c in claims], [0, 1])
++
++    def test_markdown_links_are_single_reference_and_not_sentence_boundaries(self):
++        text = "The measured value is 2.5 [Paper](https://example.org/report)."
++        context = "The measured value is 2.5."
++        tags = self.verifier.extract_citations(text)
++        self.assertEqual([tag.tag_type for tag in tags], ["markdown_url"])
++        self.assertEqual(len(self.verifier.segment_claims(text)), 1)
++        metrics = self.verifier.verify_response(text, context, {"https://example.org/report": context})
++        self.assertEqual(metrics.total_citations, 1)
++        self.assertEqual(metrics.valid_citations, 1)
++
++    def test_multiple_ids_are_scored_individually(self):
++        text = "The study obtained improved accuracy [1, 2]."
++        context = "The study obtained improved accuracy."
++        metrics = self.verifier.verify_response(text, context, {"1": context, "2": "Ocean salinity and coastal tides."})
++        self.assertEqual(metrics.total_citations, 2)
++        self.assertEqual(metrics.valid_citations, 1)
++        self.assertEqual(metrics.citation_precision, 0.5)
++        self.assertEqual(metrics.citation_recall, 1.0)
++        self.assertIn("2", metrics.hallucinated_citations)
++
++    def test_standalone_trailing_citation_belongs_to_previous_claim(self):
++        context = "The study obtained improved accuracy."
++        response = context + " [2]"
++        claims = self.verifier.segment_claims(response)
++        self.assertEqual(len(claims), 1)
++        self.assertEqual([c.normalized_indices for c in claims[0].citations], [["2"]])
++        metrics = self.verifier.verify_response(response, context, {"2": context})
++        self.assertEqual(metrics.total_citations, 1)
++        self.assertEqual(metrics.valid_citations, 1)
++
++    def test_citation_prefix_with_subsequent_text_stays_in_next_claim(self):
++        claims = self.verifier.segment_claims("The result is stable. [2] Data remains valid.")
++        self.assertEqual([[c.normalized_indices for c in claim.citations] for claim in claims], [[], [["2"]]])
++
++    def test_numeric_reference_identity_is_exact(self):
++        context = "The study obtained improved accuracy."
++        metrics = self.verifier.verify_response("The study obtained improved accuracy [1].", context, {"10": context})
++        self.assertEqual(metrics.valid_citations, 0)
++        self.assertIn("1", metrics.hallucinated_citations)
++
++    def test_grouped_reference_metrics_exhaustive_finite_domain(self):
++        """Oracle enumerates all nonempty ID subsets and 8 support masks."""
++        context = "The study obtained improved accuracy."
++        expected_count = 0
++        for mask in product((False, True), repeat=3):
++            doc_map = {
++                str(index): context if support else "Ocean tides and salinity."
++                for index, support in enumerate(mask, start=1)
++            }
++            for size in range(1, 5):
++                for ids in combinations(range(1, 5), size):
++                    valid = sum(idx <= 3 and mask[idx - 1] for idx in ids)
++                    response = "The study obtained improved accuracy [" + ", ".join(map(str, ids)) + "]."
++                    with self.subTest(mask=mask, ids=ids):
++                        metrics = self.verifier.verify_response(response, context, doc_map)
++                        self.assertEqual(metrics.total_citations, size)
++                        self.assertEqual(metrics.valid_citations, valid)
++                        self.assertEqual(metrics.citation_precision, round(valid / size, 4))
++                        self.assertEqual(metrics.citation_recall, float(valid > 0))
++                    expected_count += 1
++        self.assertEqual(expected_count, 120)
++
++    def test_span_ownership_exhaustive_abbreviation_and_link_forms(self):
++        """Original text offsets and each citation's single-sentence owner."""
++        for start, tag1, tag2 in product(
++            ("Dr. Ada", "As Ada stated, e.g.", "Ada measured 2.5"),
++            ("[1]", "[Report](https://example.org/a)"),
++            ("[2]", "[Source B]", "[Next](https://example.org/b?x=1)"),
++        ):
++            text = f"{start} recorded a result {tag1}. Data {tag2} remains valid."
++            with self.subTest(text=text):
++                spans = self.verifier.split_sentences_safely(text)
++                self.assertEqual(len(spans), 2)
++                self.assertTrue(all(a == text[b:c].strip() for a,b,c in spans))
++                claims = self.verifier.segment_claims(text)
++                self.assertEqual([[c.raw_tag for c in s.citations] for s in claims], [[tag1], [tag2]])
++
++
++class TestSearchResultAttribution(unittest.TestCase):
++    def test_title_url_and_snippet_stay_in_same_result(self):
++        markup = """
++        <div class="result results_links">
++            <h2 class="result__title"><a class="result__a" href="https://example.org/alpha">Alpha Paper</a></h2>
++            <a class="result__url" href="https://example.org/alpha">example.org/alpha</a>
++            <a class="result__snippet" href="#">Alpha experiments.</a>
++        </div>
++        <div class="result results_links">
++            <h2 class="result__title"><a class="result__a" href="https://example.org/beta">Beta Paper</a></h2>
++            <a class="result__url" href="https://example.org/beta">example.org/beta</a>
++            <a class="result__snippet" href="#">Beta experiments.</a>
++        </div>
++        """
++        docs = DuckDuckGoSource().parse_html(markup)
++        self.assertEqual([(d.url, d.clean_markdown) for d in docs], [
++            ("https://example.org/alpha", "# Alpha Paper\n\nAlpha experiments."),
++            ("https://example.org/beta", "# Beta Paper\n\nBeta experiments."),
++        ])
++
++    def test_missing_snippet_does_not_capture_the_next_result(self):
++        markup = """
++        <a class="result__a">First Paper</a>
++        <a class="result__url" href="https://example.org/first">first</a>
++        <a class="result__a">Second <b>Paper</b></a>
++        <a class="result__url" href="https://example.org/second">second</a>
++        <a class="result__snippet">Second &amp; only snippet.</a>
++        """
++        docs = DuckDuckGoSource().parse_html(markup)
++        self.assertEqual(len(docs), 2)
++        self.assertEqual(docs[0].clean_markdown, "# First Paper\n\nhttps://example.org/first")
++        self.assertEqual(docs[1].clean_markdown, "# Second Paper\n\nSecond & only snippet.")
++
++    def test_legacy_url_first_template_preserves_title_and_snippet(self):
++        markup = """
++        <div class="result results_links">
++            <a class="result__url" href="https://example.org/alpha">alpha</a>
++            <h2><a class="result__a" href="https://example.org/alpha">Alpha Paper</a></h2>
++            <a class="result__snippet">Alpha experiments.</a>
++        </div>
++        <div class="result results_links">
++            <a class="result__url" href="https://example.org/beta">beta</a>
++            <h2><a href="https://example.org/beta">Beta Paper</a></h2>
++            <a class="result__snippet">Beta experiments.</a>
++        </div>
++        """
++        docs = DuckDuckGoSource().parse_html(markup)
++        self.assertEqual([(d.url, d.clean_markdown) for d in docs], [
++            ("https://example.org/alpha", "# Alpha Paper\n\nAlpha experiments."),
++            ("https://example.org/beta", "# Beta Paper\n\nBeta experiments."),
++        ])
++
++    def test_result_boundary_prevents_a_missing_title_from_leaking(self):
++        markup = """
++        <div class="result results_links">
++            <a class="result__url" href="https://example.org/first">first</a>
++        </div>
++        <div class="result results_links">
++            <h2><a class="result__a">Second Paper</a></h2>
++            <a class="result__url" href="https://example.org/second">second</a>
++            <a class="result__snippet">Second experiments.</a>
++        </div>
++        """
++        docs = DuckDuckGoSource().parse_html(markup)
++        self.assertEqual([(d.url, d.clean_markdown) for d in docs], [
++            ("https://example.org/first", "# Web Search Result\n\nhttps://example.org/first"),
++            ("https://example.org/second", "# Second Paper\n\nSecond experiments."),
++        ])

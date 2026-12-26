@@ -1,0 +1,673 @@
+<workspace>/scanvik-test-deps/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option "asyncio_default_fixture_loop_scope" is unset.
+The event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to "function" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: "function", "class", "module", "package", "session". Set it to "fixture-scope" to keep the current behavior.
+
+  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))
+FFFFFFFFFFFFFFF..FF.................................... [ 91%]
+.....                                                                    [100%]
+=================================== FAILURES ===================================
+_ Round2DataRegressions.test_auto_tokenizer_covers_characters_beyond_first_twenty _
+
+self = <test_data_audit_round2.Round2DataRegressions testMethod=test_auto_tokenizer_covers_characters_beyond_first_twenty>
+
+    def test_auto_tokenizer_covers_characters_beyond_first_twenty(self):
+        buffer=ExperienceReplayBuffer(guard_model_collapse=False)
+        buffer.add_anchor_data([f"anchor {i}" for i in range(20)]+["Ω"])
+        captured=[]
+        real=CharTokenizer
+        def capture(chars):
+            captured.append(set(chars))
+            return real(chars)
+        with tempfile.TemporaryDirectory() as tmpdir, patch("curation.replay_buffer.CharTokenizer",side_effect=capture):
+            buffer.export_sharded_binaries(output_dir=tmpdir,target_tokens=80)
+>       self.assertEqual(captured,[set(" ".join([f"anchor {i}" for i in range(20)]+["Ω"]))])
+E       AssertionError: Lists differ: [{'a', 'c', '5', '2', 'o', 'n', 'h', 'r', '3', '4', '8', '0[23 chars]'7'}] != [{'a', 'c', '5', 'Ω', '2', 'o', 'n', 'h', 'r', '3', '4', '8[28 chars]'7'}]
+E       
+E       First differing element 0:
+E       {'a', 'c', '5', '2', 'o', 'n', 'h', 'r', '3', '4', '8', '0[22 chars] '7'}
+E       {'a', 'c', '5', 'Ω', '2', 'o', 'n', 'h', 'r', '3', '4', '8[27 chars] '7'}
+E       
+E         [{' ',
+E           '0',
+E           '1',
+E           '2',
+E           '3',
+E           '4',
+E           '5',
+E           '6',
+E           '7',
+E           '8',
+E           '9',
+E           'a',
+E           'c',
+E           'h',
+E           'n',
+E           'o',
+E       +   'r',
+E       -   'r'}]
+E       ?    ^
+E       
+E       +   'Ω'}]
+E       ?    ^
+
+tests/test_data_audit_round2.py:141: AssertionError
+----------------------------- Captured stderr call -----------------------------
+2026-12-26 05:47:19.783 -03:00 | INFO     | curation.replay_buffer:add_anchor_data:184 - ExperienceReplayBuffer: Added 21 anchor documents (Total: 21)
+2026-12-26 05:47:19.784 -03:00 | INFO     | training.m1_transformer.dataset:export_tokens_to_binary:51 - Exported 73 tokens to /tmp/tmpvsn6vc57/replay_train.bin (0.00 MB)
+2026-12-26 05:47:19.784 -03:00 | INFO     | training.m1_transformer.dataset:export_tokens_to_binary:51 - Exported 20 tokens to /tmp/tmpvsn6vc57/replay_val.bin (0.00 MB)
+2026-12-26 05:47:19.785 -03:00 | INFO     | curation.replay_buffer:export_sharded_binaries:395 - ExperienceReplayBuffer: Exported 73 train tokens to /tmp/tmpvsn6vc57/replay_train.bin and 20 val tokens to /tmp/tmpvsn6vc57/replay_val.bin (Zero-leakage document partition)
+_ Round2DataRegressions.test_live_recovery_after_torn_jsonl_record_and_following_append _
+
+self = <test_data_audit_round2.Round2DataRegressions testMethod=test_live_recovery_after_torn_jsonl_record_and_following_append>
+
+    def test_live_recovery_after_torn_jsonl_record_and_following_append(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root=Path(tmpdir)
+            def start():
+                return LiveKnowledgeService(HybridRetriever(),root/"corpus.jsonl", root/"manifest.jsonl")
+            service=start()
+            self._collect(service,"https://example.invalid/a",TEXT_A)
+            with (root/"corpus.jsonl").open("ab") as out:
+                out.write(b'{"url":"unfinished\xff')
+>           restarted=start()
+                      ^^^^^^^
+
+tests/test_data_audit_round2.py:61: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_data_audit_round2.py:56: in start
+    return LiveKnowledgeService(HybridRetriever(),root/"corpus.jsonl", root/"manifest.jsonl")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+apps/live_knowledge.py:42: in __init__
+    self._load_corpus()
+apps/live_knowledge.py:49: in _load_corpus
+    for line in corpus_file:
+                ^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <encodings.utf_8.IncrementalDecoder object at 0x7f68af20d4f0>
+input = b'{"url": "https://example.invalid/a", "text": "The garden is maintained by a group of volunteers in the neighborhood....esources.", "sha256_hash": "13c58fd144e5df740b7d341fe9456adc24ba75f20a25d033f154154cae7ae426"}\n{"url":"unfinished\xff'
+final = False
+
+>   ???
+E   UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 481: invalid start byte
+
+<frozen codecs>:322: UnicodeDecodeError
+----------------------------- Captured stderr call -----------------------------
+2026-12-26 05:47:19.789 -03:00 | INFO     | core.hardware:get_device_strategy:77 - Detected CPU environment. Configured 8 PyTorch threads.
+2026-12-26 05:47:19.791 -03:00 | INFO     | evaluation.benchmark_suite:register_with_contamination_guard:530 - GoldenBenchmarkSuite: Registered 30 test cases (2294 forbidden 13-grams) into BenchmarkContaminationGuard.
+2026-12-26 05:47:19.791 -03:00 | INFO     | curation.replay_buffer:add_anchor_data:184 - ExperienceReplayBuffer: Added 3 anchor documents (Total: 3)
+2026-12-26 05:47:19.793 -03:00 | INFO     | curation.pipeline:process_batch:106 - CurationPipeline: Ingested 1 -> Accepted 1 (100.0%)
+2026-12-26 05:47:19.793 -03:00 | INFO     | curation.cluster:deduplicate:144 - ClusterDeduplicator: 1 input docs -> 1 canonicals retained (0 pruned across 0 clusters)
+2026-12-26 05:47:19.793 -03:00 | INFO     | curation.replay_buffer:add_web_data:235 - ExperienceReplayBuffer: Added 1/1 web documents (Total: 1, Quarantined: 0)
+2026-12-26 05:47:19.799 -03:00 | INFO     | core.hardware:get_device_strategy:77 - Detected CPU environment. Configured 8 PyTorch threads.
+2026-12-26 05:47:19.801 -03:00 | INFO     | evaluation.benchmark_suite:register_with_contamination_guard:530 - GoldenBenchmarkSuite: Registered 30 test cases (2294 forbidden 13-grams) into BenchmarkContaminationGuard.
+2026-12-26 05:47:19.801 -03:00 | INFO     | curation.replay_buffer:add_anchor_data:184 - ExperienceReplayBuffer: Added 3 anchor documents (Total: 3)
+_______ Round2DataRegressions.test_live_replay_metadata_survives_restart _______
+
+self = <test_data_audit_round2.Round2DataRegressions testMethod=test_live_replay_metadata_survives_restart>
+
+    def test_live_replay_metadata_survives_restart(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root=Path(tmpdir)
+            def start():
+                return LiveKnowledgeService(HybridRetriever(),root/"corpus.jsonl", root/"manifest.jsonl")
+            service=start()
+            doc=self._collect(service,"https://example.invalid/a",TEXT_A)
+            before=service.replay_buffer.web_pool[0]
+            after=start().replay_buffer.web_pool[0]
+>           self.assertEqual((before.doc_id,before.url,before.text),(after.doc_id,after.url,after.text))
+E           AssertionError: Tuples differ: ('13c58fd144e5df740b7d341fe9456adc24ba75f20[384 chars]es.') != ('web_0_0', None, 'The garden is maintained[304 chars]es.')
+E           
+E           First differing element 0:
+E           '13c58fd144e5df740b7d341fe9456adc24ba75f20a25d033f154154cae7ae426'
+E           'web_0_0'
+E           
+E           - ('13c58fd144e5df740b7d341fe9456adc24ba75f20a25d033f154154cae7ae426',
+E           -  'https://example.invalid/a',
+E           + ('web_0_0',
+E           +  None,
+E              'The garden is maintained by a group of volunteers in the neighborhood. They '
+E              'grow vegetables during the summer and donate the ripe produce to a local '
+E              'charity. Each member records which plants have been watered and shares the '
+E              'weekly schedule. This organized approach allows the group to plan new '
+E              'activities without wasting resources.')
+
+tests/test_data_audit_round2.py:48: AssertionError
+----------------------------- Captured stderr call -----------------------------
+2026-12-26 05:47:19.823 -03:00 | INFO     | core.hardware:get_device_strategy:77 - Detected CPU environment. Configured 8 PyTorch threads.
+2026-12-26 05:47:19.824 -03:00 | INFO     | evaluation.benchmark_suite:register_with_contamination_guard:530 - GoldenBenchmarkSuite: Registered 30 test cases (2294 forbidden 13-grams) into BenchmarkContaminationGuard.
+2026-12-26 05:47:19.824 -03:00 | INFO     | curation.replay_buffer:add_anchor_data:184 - ExperienceReplayBuffer: Added 3 anchor documents (Total: 3)
+2026-12-26 05:47:19.826 -03:00 | INFO     | curation.pipeline:process_batch:106 - CurationPipeline: Ingested 1 -> Accepted 1 (100.0%)
+2026-12-26 05:47:19.826 -03:00 | INFO     | curation.cluster:deduplicate:144 - ClusterDeduplicator: 1 input docs -> 1 canonicals retained (0 pruned across 0 clusters)
+2026-12-26 05:47:19.826 -03:00 | INFO     | curation.replay_buffer:add_web_data:235 - ExperienceReplayBuffer: Added 1/1 web documents (Total: 1, Quarantined: 0)
+2026-12-26 05:47:19.831 -03:00 | INFO     | core.hardware:get_device_strategy:77 - Detected CPU environment. Configured 8 PyTorch threads.
+2026-12-26 05:47:19.833 -03:00 | INFO     | evaluation.benchmark_suite:register_with_contamination_guard:530 - GoldenBenchmarkSuite: Registered 30 test cases (2294 forbidden 13-grams) into BenchmarkContaminationGuard.
+2026-12-26 05:47:19.833 -03:00 | INFO     | curation.replay_buffer:add_anchor_data:184 - ExperienceReplayBuffer: Added 3 anchor documents (Total: 3)
+2026-12-26 05:47:19.839 -03:00 | INFO     | curation.replay_buffer:add_web_data:235 - ExperienceReplayBuffer: Added 1/1 web documents (Total: 1, Quarantined: 0)
+2026-12-26 05:47:19.839 -03:00 | INFO     | apps.live_knowledge:_load_corpus:70 - Loaded 1 persistent knowledge documents from /tmp/tmpn7c_bca1/corpus.jsonl
+_ Round2DataRegressions.test_lsh_replacing_signature_removes_old_bands_and_copies_input _
+
+self = <test_data_audit_round2.Round2DataRegressions testMethod=test_lsh_replacing_signature_removes_old_bands_and_copies_input>
+
+    def test_lsh_replacing_signature_removes_old_bands_and_copies_input(self):
+        idx=MinHashLSH(num_perm=4,num_bands=2)
+        old=[1,2,3,4]
+        new=[11,12,13,14]
+        idx.index("doc",old)
+        idx.index("doc",new)
+>       self.assertNotIn("doc",idx.query_candidates(old))
+E       AssertionError: 'doc' unexpectedly found in {'doc'}
+
+tests/test_data_audit_round2.py:104: AssertionError
+_ Round2DataRegressions.test_orchestrator_keeps_explicit_empty_replay_instance _
+
+self = <test_data_audit_round2.Round2DataRegressions testMethod=test_orchestrator_keeps_explicit_empty_replay_instance>
+
+    def test_orchestrator_keeps_explicit_empty_replay_instance(self):
+        buffer=ExperienceReplayBuffer(anchor_ratio=.33,seed=123)
+        orch=ContinualDataOrchestrator(replay_buffer=buffer)
+>       self.assertIs(orch.replay,buffer)
+E       AssertionError: <curation.replay_buffer.ExperienceReplayBuffer object at 0x7f68af135910> is not <curation.replay_buffer.ExperienceReplayBuffer object at 0x7f68af136ba0>
+
+tests/test_data_audit_round2.py:115: AssertionError
+----------------------------- Captured stderr call -----------------------------
+2026-12-26 05:47:19.848 -03:00 | INFO     | ingestion.provenance:load_manifest:54 - ProvenanceLogger loaded 5 records (5 URLs, 5 hashes) from data/provenance_manifest.jsonl
+_ Round2DataRegressions.test_provenance_append_after_torn_record_preserves_new_valid_entry _
+
+self = <test_data_audit_round2.Round2DataRegressions testMethod=test_provenance_append_after_torn_record_preserves_new_valid_entry>
+
+    def test_provenance_append_after_torn_record_preserves_new_valid_entry(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path=Path(tmpdir)/"manifest.jsonl"
+            log=ProvenanceLogger(str(path))
+            first=ScrapedDocumentSchema(raw_html="a",url="https://example.invalid/a")
+            second=ScrapedDocumentSchema(raw_html="b",url="https://example.invalid/b")
+            log.record_document(first,"mock")
+            with path.open("ab") as out:
+                out.write(b'{"url":"unfinished\xff')
+            log=ProvenanceLogger(str(path))
+            log.record_document(second,"mock")
+            restarted=ProvenanceLogger(str(path))
+>           self.assertEqual(restarted.get_stats()["total_records"],2)
+E           AssertionError: 0 != 2
+
+tests/test_data_audit_round2.py:80: AssertionError
+----------------------------- Captured stderr call -----------------------------
+2026-12-26 05:47:19.852 -03:00 | WARNING  | ingestion.provenance:load_manifest:59 - Failed to load provenance manifest at /tmp/tmpkvk5ot15/manifest.jsonl: 'utf-8' codec can't decode byte 0xff in position 252: invalid start byte
+2026-12-26 05:47:19.852 -03:00 | WARNING  | ingestion.provenance:load_manifest:59 - Failed to load provenance manifest at /tmp/tmpkvk5ot15/manifest.jsonl: 'utf-8' codec can't decode byte 0xff in position 252: invalid start byte
+_ Round2DataRegressions.test_reload_with_only_valid_rows_replaces_memory_index _
+
+self = <test_data_audit_round2.Round2DataRegressions testMethod=test_reload_with_only_valid_rows_replaces_memory_index>
+
+    def test_reload_with_only_valid_rows_replaces_memory_index(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path=Path(tmpdir)/"manifest.jsonl"
+            log=ProvenanceLogger(str(path))
+            first=ScrapedDocumentSchema(raw_html="a",url="https://example.invalid/a")
+            second=ScrapedDocumentSchema(raw_html="b",url="https://example.invalid/b")
+            log.record_document(first,"mock")
+            log.record_document(second,"mock")
+            path.write_bytes(path.read_bytes().splitlines()[1]+b"\n")
+            self.assertEqual(log.load_manifest(),1)
+>           self.assertFalse(log.is_seen_url(first.url))
+E           AssertionError: True is not false
+
+tests/test_data_audit_round2.py:127: AssertionError
+----------------------------- Captured stderr call -----------------------------
+2026-12-26 05:47:19.855 -03:00 | INFO     | ingestion.provenance:load_manifest:54 - ProvenanceLogger loaded 1 records (2 URLs, 2 hashes) from /tmp/tmpzid00e2y/manifest.jsonl
+_ Round2DataRegressions.test_replay_anchor_is_not_mutated_through_caller_alias_or_batch _
+
+self = <test_data_audit_round2.Round2DataRegressions testMethod=test_replay_anchor_is_not_mutated_through_caller_alias_or_batch>
+
+    def test_replay_anchor_is_not_mutated_through_caller_alias_or_batch(self):
+        buf=ExperienceReplayBuffer(guard_model_collapse=False)
+        source=ReplaySample("original",tokens=[1],metadata={"nested":[2]})
+        buf.add_anchor_sample(source)
+        source.text="edited"
+        source.tokens.append(3)
+        source.metadata["nested"].append(4)
+        first=buf.sample_replay_batch(1)[0]
+>       self.assertEqual((first.text,first.tokens,first.metadata),("original",[1],{"nested":[2]}))
+E       AssertionError: Tuples differ: ('edited', [1, 3], {'nested': [2, 4]}) != ('original', [1], {'nested': [2]})
+E       
+E       First differing element 0:
+E       'edited'
+E       'original'
+E       
+E       - ('edited', [1, 3], {'nested': [2, 4]})
+E       ?   ^^ ^^^     ---                ---
+E       
+E       + ('original', [1], {'nested': [2]})
+E       ?   ^^ ^^^^^
+
+tests/test_data_audit_round2.py:91: AssertionError
+______ Round2DataRegressions.test_unencodable_replay_split_fails_finitely ______
+
+self = <test_data_audit_round2.Round2DataRegressions testMethod=test_unencodable_replay_split_fails_finitely>
+
+    def test_unencodable_replay_split_fails_finitely(self):
+        class BudgetTokenizer(CharTokenizer):
+            count=0
+            def encode(self,text):
+                self.count+=1
+                if self.count>50:
+                    raise RuntimeError("No progress after 50 calls")
+                return super().encode(text)
+        buffer=ExperienceReplayBuffer(guard_model_collapse=False)
+        buffer.add_anchor_data(["aaaa","bbbb"])
+        tok=BudgetTokenizer("a ")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with self.assertRaisesRegex(ValueError,"encodable"):
+>               buffer.export_sharded_binaries(tok,tmpdir,target_tokens=50)
+
+tests/test_data_audit_round2.py:156: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+curation/replay_buffer.py:387: in export_sharded_binaries
+    val_tokens = _collect_tokens(val_anchors, val_web, target_val_tokens, seed=self.seed + 1)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+curation/replay_buffer.py:379: in _collect_tokens
+    encoded = tokenizer.encode(doc)
+              ^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def encode(self,text):
+        self.count+=1
+        if self.count>50:
+>           raise RuntimeError("No progress after 50 calls")
+E           RuntimeError: No progress after 50 calls
+
+tests/test_data_audit_round2.py:149: RuntimeError
+----------------------------- Captured stderr call -----------------------------
+2026-12-26 05:47:19.862 -03:00 | INFO     | curation.replay_buffer:add_anchor_data:184 - ExperienceReplayBuffer: Added 2 anchor documents (Total: 2)
+__ DataAuditRegressions.test_minhash_reports_actual_maximum_of_lsh_candidates __
+
+self = <test_data_audit_regressions.DataAuditRegressions testMethod=test_minhash_reports_actual_maximum_of_lsh_candidates>
+
+    def test_minhash_reports_actual_maximum_of_lsh_candidates(self):
+        index = MinHashLSH(num_perm=4, num_bands=2, threshold=0.5)
+        # Inject a deterministic candidate order, avoiding hash randomization.
+        index.signatures = {"weaker":[1,2,9,9], "exact":[1,2,3,4]}
+        with patch.object(index, "query_candidates", return_value=["weaker", "exact"]):
+>           self.assertEqual(index.is_duplicate([1,2,3,4]), (True, 1.0, "exact"))
+E           AssertionError: Tuples differ: (True, 0.5, 'weaker') != (True, 1.0, 'exact')
+E           
+E           First differing element 1:
+E           0.5
+E           1.0
+E           
+E           - (True, 0.5, 'weaker')
+E           + (True, 1.0, 'exact')
+
+tests/test_data_audit_regressions.py:90: AssertionError
+___ DataAuditRegressions.test_ngram_dominance_matches_exact_finite_reference ___
+
+self = <test_data_audit_regressions.DataAuditRegressions testMethod=test_ngram_dominance_matches_exact_finite_reference>
+
+    def test_ngram_dominance_matches_exact_finite_reference(self):
+        filt = C4QualityFilter()
+        # All binary strings of length 0..7, n=1..5; exact direct oracle.
+        for length in range(8):
+            for letters in itertools.product("ab", repeat=length):
+                s = "".join(letters)
+                for n in range(1, 6):
+                    spans = [s[i:i+n] for i in range(len(s)-n+1)]
+                    expected = max((spans.count(x) for x in spans), default=0) / (len(spans) or 1)
+>                   self.assertEqual(filt._compute_char_ngram_repetition(s,n), expected, (s,n))
+E                   AssertionError: 0.0 != 1.0 : ('aa', 2)
+
+tests/test_data_audit_regressions.py:83: AssertionError
+_ DataAuditRegressions.test_provenance_failed_append_does_not_publish_in_memory _
+
+self = <test_data_audit_regressions.DataAuditRegressions testMethod=test_provenance_failed_append_does_not_publish_in_memory>
+
+    def test_provenance_failed_append_does_not_publish_in_memory(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "manifest.jsonl"
+            logger = ProvenanceLogger(str(path))
+            doc = ScrapedDocumentSchema(raw_html="body", url="https://example.invalid/doc")
+            with patch("builtins.open", side_effect=OSError("synthetic disk failure")):
+                with self.assertRaises(OSError):
+                    logger.record_document(doc, "mock")
+>           self.assertEqual(logger.get_stats()["total_records"], 0)
+E           AssertionError: 1 != 0
+
+tests/test_data_audit_regressions.py:115: AssertionError
+___ DataAuditRegressions.test_provenance_failed_clear_keeps_in_memory_index ____
+
+self = <test_data_audit_regressions.DataAuditRegressions testMethod=test_provenance_failed_clear_keeps_in_memory_index>
+
+    def test_provenance_failed_clear_keeps_in_memory_index(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "manifest.jsonl"
+            logger = ProvenanceLogger(str(path))
+            doc = ScrapedDocumentSchema(raw_html="body", url="https://example.invalid/doc")
+            logger.record_document(doc, "mock")
+            with patch.object(Path, "write_text", side_effect=OSError("synthetic disk failure")):
+                with self.assertRaises(OSError):
+                    logger.clear()
+>           self.assertEqual(logger.get_stats()["total_records"], 1)
+E           AssertionError: 0 != 1
+
+tests/test_data_audit_regressions.py:128: AssertionError
+_ DataAuditRegressions.test_provenance_reload_replaces_memory_index_and_skips_invalid_rows _
+
+self = <test_data_audit_regressions.DataAuditRegressions testMethod=test_provenance_reload_replaces_memory_index_and_skips_invalid_rows>
+
+    def test_provenance_reload_replaces_memory_index_and_skips_invalid_rows(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "manifest.jsonl"
+            logger = ProvenanceLogger(str(path))
+            one = ScrapedDocumentSchema(raw_html="first", url="https://example.invalid/one")
+            two = ScrapedDocumentSchema(raw_html="second", url="https://example.invalid/two")
+            logger.record_document(one, "mock")
+            logger.record_document(two, "mock")
+            second = path.read_text().splitlines()[1]
+            path.write_text("null\n" + second + "\n[1,2]\n{\n")
+>           self.assertEqual(logger.load_manifest(), 1)
+E           AssertionError: 0 != 1
+
+tests/test_data_audit_regressions.py:102: AssertionError
+----------------------------- Captured stderr call -----------------------------
+2026-12-26 05:47:19.898 -03:00 | WARNING  | ingestion.provenance:load_manifest:59 - Failed to load provenance manifest at /tmp/tmpqn1dikxq/manifest.jsonl: 'NoneType' object has no attribute 'get'
+______ DataAuditRegressions.test_replay_clear_resets_deduplication_state _______
+
+self = <test_data_audit_regressions.DataAuditRegressions testMethod=test_replay_clear_resets_deduplication_state>
+
+    def test_replay_clear_resets_deduplication_state(self):
+        buffer = ExperienceReplayBuffer(guard_model_collapse=False)
+        self.assertEqual(buffer.add_web_data(["web source"]), 1)
+        buffer.add_anchor_data(["anchor source"])
+        buffer.clear()
+        self.assertEqual(len(buffer), 0)
+>       self.assertEqual(buffer.add_web_data(["web source"]), 1)
+E       AssertionError: 0 != 1
+
+tests/test_data_audit_regressions.py:25: AssertionError
+----------------------------- Captured stderr call -----------------------------
+2026-12-26 05:47:19.901 -03:00 | INFO     | curation.replay_buffer:add_web_data:235 - ExperienceReplayBuffer: Added 1/1 web documents (Total: 1, Quarantined: 0)
+2026-12-26 05:47:19.901 -03:00 | INFO     | curation.replay_buffer:add_anchor_data:184 - ExperienceReplayBuffer: Added 1 anchor documents (Total: 1)
+2026-12-26 05:47:19.901 -03:00 | INFO     | curation.replay_buffer:add_web_data:235 - ExperienceReplayBuffer: Added 0/1 web documents (Total: 0, Quarantined: 0)
+_ DataAuditRegressions.test_replay_export_singletons_do_not_leak_between_splits (n_anchor=1, n_web=1) _
+
+self = <test_data_audit_regressions.DataAuditRegressions testMethod=test_replay_export_singletons_do_not_leak_between_splits>
+
+    def test_replay_export_singletons_do_not_leak_between_splits(self):
+        # Bounded exhaustive check: 0..3 distinct single-char documents per pool.
+        # Anchor alphabets disjoint from web; whitespace token is a delimiter.
+        for n_anchor, n_web in itertools.product(range(4), repeat=2):
+            if n_anchor + n_web < 2:
+                continue
+            with self.subTest(n_anchor=n_anchor, n_web=n_web), tempfile.TemporaryDirectory() as tmpdir:
+                buffer = ExperienceReplayBuffer(guard_model_collapse=False, seed=42)
+                anchors = list("ABC"[:n_anchor])
+                webs = list("xyz"[:n_web])
+                buffer.add_anchor_data(anchors)
+                buffer.add_web_data(webs)
+                tok = CharTokenizer(" ".join(anchors + webs))
+                train, val = buffer.export_sharded_binaries(tok, tmpdir, target_tokens=1000)
+                train_text = tok.decode(np.fromfile(train, dtype=np.uint16).tolist())
+                val_text = tok.decode(np.fromfile(val, dtype=np.uint16).tolist())
+                a = set(train_text) - {" "}
+                b = set(val_text) - {" "}
+                self.assertTrue(a and b)
+>               self.assertEqual(a & b, set())
+E               AssertionError: Items in the first set but not the second:
+E               'x'
+E               'A'
+
+tests/test_data_audit_regressions.py:47: AssertionError
+_ DataAuditRegressions.test_replay_export_singletons_do_not_leak_between_splits (n_anchor=1, n_web=2) _
+
+self = <test_data_audit_regressions.DataAuditRegressions testMethod=test_replay_export_singletons_do_not_leak_between_splits>
+
+    def test_replay_export_singletons_do_not_leak_between_splits(self):
+        # Bounded exhaustive check: 0..3 distinct single-char documents per pool.
+        # Anchor alphabets disjoint from web; whitespace token is a delimiter.
+        for n_anchor, n_web in itertools.product(range(4), repeat=2):
+            if n_anchor + n_web < 2:
+                continue
+            with self.subTest(n_anchor=n_anchor, n_web=n_web), tempfile.TemporaryDirectory() as tmpdir:
+                buffer = ExperienceReplayBuffer(guard_model_collapse=False, seed=42)
+                anchors = list("ABC"[:n_anchor])
+                webs = list("xyz"[:n_web])
+                buffer.add_anchor_data(anchors)
+                buffer.add_web_data(webs)
+                tok = CharTokenizer(" ".join(anchors + webs))
+                train, val = buffer.export_sharded_binaries(tok, tmpdir, target_tokens=1000)
+                train_text = tok.decode(np.fromfile(train, dtype=np.uint16).tolist())
+                val_text = tok.decode(np.fromfile(val, dtype=np.uint16).tolist())
+                a = set(train_text) - {" "}
+                b = set(val_text) - {" "}
+                self.assertTrue(a and b)
+>               self.assertEqual(a & b, set())
+E               AssertionError: Items in the first set but not the second:
+E               'A'
+
+tests/test_data_audit_regressions.py:47: AssertionError
+_ DataAuditRegressions.test_replay_export_singletons_do_not_leak_between_splits (n_anchor=1, n_web=3) _
+
+self = <test_data_audit_regressions.DataAuditRegressions testMethod=test_replay_export_singletons_do_not_leak_between_splits>
+
+    def test_replay_export_singletons_do_not_leak_between_splits(self):
+        # Bounded exhaustive check: 0..3 distinct single-char documents per pool.
+        # Anchor alphabets disjoint from web; whitespace token is a delimiter.
+        for n_anchor, n_web in itertools.product(range(4), repeat=2):
+            if n_anchor + n_web < 2:
+                continue
+            with self.subTest(n_anchor=n_anchor, n_web=n_web), tempfile.TemporaryDirectory() as tmpdir:
+                buffer = ExperienceReplayBuffer(guard_model_collapse=False, seed=42)
+                anchors = list("ABC"[:n_anchor])
+                webs = list("xyz"[:n_web])
+                buffer.add_anchor_data(anchors)
+                buffer.add_web_data(webs)
+                tok = CharTokenizer(" ".join(anchors + webs))
+                train, val = buffer.export_sharded_binaries(tok, tmpdir, target_tokens=1000)
+                train_text = tok.decode(np.fromfile(train, dtype=np.uint16).tolist())
+                val_text = tok.decode(np.fromfile(val, dtype=np.uint16).tolist())
+                a = set(train_text) - {" "}
+                b = set(val_text) - {" "}
+                self.assertTrue(a and b)
+>               self.assertEqual(a & b, set())
+E               AssertionError: Items in the first set but not the second:
+E               'A'
+
+tests/test_data_audit_regressions.py:47: AssertionError
+_ DataAuditRegressions.test_replay_export_singletons_do_not_leak_between_splits (n_anchor=2, n_web=1) _
+
+self = <test_data_audit_regressions.DataAuditRegressions testMethod=test_replay_export_singletons_do_not_leak_between_splits>
+
+    def test_replay_export_singletons_do_not_leak_between_splits(self):
+        # Bounded exhaustive check: 0..3 distinct single-char documents per pool.
+        # Anchor alphabets disjoint from web; whitespace token is a delimiter.
+        for n_anchor, n_web in itertools.product(range(4), repeat=2):
+            if n_anchor + n_web < 2:
+                continue
+            with self.subTest(n_anchor=n_anchor, n_web=n_web), tempfile.TemporaryDirectory() as tmpdir:
+                buffer = ExperienceReplayBuffer(guard_model_collapse=False, seed=42)
+                anchors = list("ABC"[:n_anchor])
+                webs = list("xyz"[:n_web])
+                buffer.add_anchor_data(anchors)
+                buffer.add_web_data(webs)
+                tok = CharTokenizer(" ".join(anchors + webs))
+                train, val = buffer.export_sharded_binaries(tok, tmpdir, target_tokens=1000)
+                train_text = tok.decode(np.fromfile(train, dtype=np.uint16).tolist())
+                val_text = tok.decode(np.fromfile(val, dtype=np.uint16).tolist())
+                a = set(train_text) - {" "}
+                b = set(val_text) - {" "}
+                self.assertTrue(a and b)
+>               self.assertEqual(a & b, set())
+E               AssertionError: Items in the first set but not the second:
+E               'x'
+
+tests/test_data_audit_regressions.py:47: AssertionError
+_ DataAuditRegressions.test_replay_export_singletons_do_not_leak_between_splits (n_anchor=3, n_web=1) _
+
+self = <test_data_audit_regressions.DataAuditRegressions testMethod=test_replay_export_singletons_do_not_leak_between_splits>
+
+    def test_replay_export_singletons_do_not_leak_between_splits(self):
+        # Bounded exhaustive check: 0..3 distinct single-char documents per pool.
+        # Anchor alphabets disjoint from web; whitespace token is a delimiter.
+        for n_anchor, n_web in itertools.product(range(4), repeat=2):
+            if n_anchor + n_web < 2:
+                continue
+            with self.subTest(n_anchor=n_anchor, n_web=n_web), tempfile.TemporaryDirectory() as tmpdir:
+                buffer = ExperienceReplayBuffer(guard_model_collapse=False, seed=42)
+                anchors = list("ABC"[:n_anchor])
+                webs = list("xyz"[:n_web])
+                buffer.add_anchor_data(anchors)
+                buffer.add_web_data(webs)
+                tok = CharTokenizer(" ".join(anchors + webs))
+                train, val = buffer.export_sharded_binaries(tok, tmpdir, target_tokens=1000)
+                train_text = tok.decode(np.fromfile(train, dtype=np.uint16).tolist())
+                val_text = tok.decode(np.fromfile(val, dtype=np.uint16).tolist())
+                a = set(train_text) - {" "}
+                b = set(val_text) - {" "}
+                self.assertTrue(a and b)
+>               self.assertEqual(a & b, set())
+E               AssertionError: Items in the first set but not the second:
+E               'x'
+
+tests/test_data_audit_regressions.py:47: AssertionError
+_ DataAuditRegressions.test_replay_rejects_invalid_partition_ratio (ratio=-0.1) _
+
+self = <test_data_audit_regressions.DataAuditRegressions testMethod=test_replay_rejects_invalid_partition_ratio>
+
+    def test_replay_rejects_invalid_partition_ratio(self):
+        buffer = ExperienceReplayBuffer(guard_model_collapse=False)
+        buffer.add_anchor_data(["alpha", "beta"])
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for ratio in (-0.1, 0.0, 1.0, 1.1):
+                with self.subTest(ratio=ratio):
+>                   with self.assertRaisesRegex(ValueError, "train_val_split"):
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E                   AssertionError: ValueError not raised
+
+tests/test_data_audit_regressions.py:62: AssertionError
+_ DataAuditRegressions.test_replay_rejects_invalid_partition_ratio (ratio=0.0) _
+
+self = <test_data_audit_regressions.DataAuditRegressions testMethod=test_replay_rejects_invalid_partition_ratio>
+
+    def test_replay_rejects_invalid_partition_ratio(self):
+        buffer = ExperienceReplayBuffer(guard_model_collapse=False)
+        buffer.add_anchor_data(["alpha", "beta"])
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for ratio in (-0.1, 0.0, 1.0, 1.1):
+                with self.subTest(ratio=ratio):
+>                   with self.assertRaisesRegex(ValueError, "train_val_split"):
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E                   AssertionError: ValueError not raised
+
+tests/test_data_audit_regressions.py:62: AssertionError
+_ DataAuditRegressions.test_replay_rejects_invalid_partition_ratio (ratio=1.0) _
+
+self = <test_data_audit_regressions.DataAuditRegressions testMethod=test_replay_rejects_invalid_partition_ratio>
+
+    def test_replay_rejects_invalid_partition_ratio(self):
+        buffer = ExperienceReplayBuffer(guard_model_collapse=False)
+        buffer.add_anchor_data(["alpha", "beta"])
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for ratio in (-0.1, 0.0, 1.0, 1.1):
+                with self.subTest(ratio=ratio):
+>                   with self.assertRaisesRegex(ValueError, "train_val_split"):
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E                   AssertionError: ValueError not raised
+
+tests/test_data_audit_regressions.py:62: AssertionError
+_ DataAuditRegressions.test_replay_rejects_invalid_partition_ratio (ratio=1.1) _
+
+self = <test_data_audit_regressions.DataAuditRegressions testMethod=test_replay_rejects_invalid_partition_ratio>
+
+    def test_replay_rejects_invalid_partition_ratio(self):
+        buffer = ExperienceReplayBuffer(guard_model_collapse=False)
+        buffer.add_anchor_data(["alpha", "beta"])
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for ratio in (-0.1, 0.0, 1.0, 1.1):
+                with self.subTest(ratio=ratio):
+>                   with self.assertRaisesRegex(ValueError, "train_val_split"):
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E                   AssertionError: ValueError not raised
+
+tests/test_data_audit_regressions.py:62: AssertionError
+____ DataAuditRegressions.test_replay_reports_insufficient_unique_documents ____
+
+self = <test_data_audit_regressions.DataAuditRegressions testMethod=test_replay_reports_insufficient_unique_documents>
+
+    def test_replay_reports_insufficient_unique_documents(self):
+        buffer = ExperienceReplayBuffer(guard_model_collapse=False)
+        buffer.add_anchor_data(["single document"])
+        with tempfile.TemporaryDirectory() as tmpdir:
+>           with self.assertRaisesRegex(ValueError, "distinct"):
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           AssertionError: ValueError not raised
+
+tests/test_data_audit_regressions.py:53: AssertionError
+----------------------------- Captured stderr call -----------------------------
+2026-12-26 05:47:19.947 -03:00 | INFO     | curation.replay_buffer:add_anchor_data:184 - ExperienceReplayBuffer: Added 1 anchor documents (Total: 1)
+2026-12-26 05:47:19.948 -03:00 | INFO     | training.m1_transformer.dataset:export_tokens_to_binary:51 - Exported 9,008 tokens to /tmp/tmplp36y3fh/replay_train.bin (0.02 MB)
+2026-12-26 05:47:19.948 -03:00 | INFO     | training.m1_transformer.dataset:export_tokens_to_binary:51 - Exported 1,008 tokens to /tmp/tmplp36y3fh/replay_val.bin (0.00 MB)
+2026-12-26 05:47:19.948 -03:00 | INFO     | curation.replay_buffer:export_sharded_binaries:395 - ExperienceReplayBuffer: Exported 9,008 train tokens to /tmp/tmplp36y3fh/replay_train.bin and 1,008 val tokens to /tmp/tmplp36y3fh/replay_val.bin (Zero-leakage document partition)
+_ DataAuditRegressions.test_replay_tokenizer_does_not_require_space_character __
+
+self = <test_data_audit_regressions.DataAuditRegressions testMethod=test_replay_tokenizer_does_not_require_space_character>
+
+    def test_replay_tokenizer_does_not_require_space_character(self):
+        buffer = ExperienceReplayBuffer(guard_model_collapse=False)
+        buffer.add_anchor_data(["aaa", "bbb"])
+        tok = CharTokenizer("ab")
+        with tempfile.TemporaryDirectory() as tmpdir:
+>           train, val = buffer.export_sharded_binaries(tok, tmpdir, target_tokens=50)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_data_audit_regressions.py:70: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+curation/replay_buffer.py:386: in export_sharded_binaries
+    train_tokens = _collect_tokens(train_anchors, train_web, target_train_tokens, seed=self.seed)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+anchor_docs = ['aaa'], web_docs = [], token_budget = 45, seed = 42
+
+    def _collect_tokens(
+        anchor_docs: List[str],
+        web_docs: List[str],
+        token_budget: int,
+        seed: int = 42,
+    ) -> List[int]:
+        if not anchor_docs and not web_docs:
+            return []
+        rng = random.Random(seed)
+        collected_tokens: List[int] = []
+>       space_token = tokenizer.encode(" ")[0]
+                      ^^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+curation/replay_buffer.py:367: IndexError
+----------------------------- Captured stderr call -----------------------------
+2026-12-26 05:47:19.951 -03:00 | INFO     | curation.replay_buffer:add_anchor_data:184 - ExperienceReplayBuffer: Added 2 anchor documents (Total: 2)
+=========================== short test summary info ============================
+FAILED tests/test_data_audit_round2.py::Round2DataRegressions::test_auto_tokenizer_covers_characters_beyond_first_twenty
+FAILED tests/test_data_audit_round2.py::Round2DataRegressions::test_live_recovery_after_torn_jsonl_record_and_following_append
+FAILED tests/test_data_audit_round2.py::Round2DataRegressions::test_live_replay_metadata_survives_restart
+FAILED tests/test_data_audit_round2.py::Round2DataRegressions::test_lsh_replacing_signature_removes_old_bands_and_copies_input
+FAILED tests/test_data_audit_round2.py::Round2DataRegressions::test_orchestrator_keeps_explicit_empty_replay_instance
+FAILED tests/test_data_audit_round2.py::Round2DataRegressions::test_provenance_append_after_torn_record_preserves_new_valid_entry
+FAILED tests/test_data_audit_round2.py::Round2DataRegressions::test_reload_with_only_valid_rows_replaces_memory_index
+FAILED tests/test_data_audit_round2.py::Round2DataRegressions::test_replay_anchor_is_not_mutated_through_caller_alias_or_batch
+FAILED tests/test_data_audit_round2.py::Round2DataRegressions::test_unencodable_replay_split_fails_finitely
+FAILED tests/test_data_audit_regressions.py::DataAuditRegressions::test_minhash_reports_actual_maximum_of_lsh_candidates
+FAILED tests/test_data_audit_regressions.py::DataAuditRegressions::test_ngram_dominance_matches_exact_finite_reference
+FAILED tests/test_data_audit_regressions.py::DataAuditRegressions::test_provenance_failed_append_does_not_publish_in_memory
+FAILED tests/test_data_audit_regressions.py::DataAuditRegressions::test_provenance_failed_clear_keeps_in_memory_index
+FAILED tests/test_data_audit_regressions.py::DataAuditRegressions::test_provenance_reload_replaces_memory_index_and_skips_invalid_rows
+FAILED tests/test_data_audit_regressions.py::DataAuditRegressions::test_replay_clear_resets_deduplication_state
+SUBFAILED(n_anchor=1, n_web=1) tests/test_data_audit_regressions.py::DataAuditRegressions::test_replay_export_singletons_do_not_leak_between_splits
+SUBFAILED(n_anchor=1, n_web=2) tests/test_data_audit_regressions.py::DataAuditRegressions::test_replay_export_singletons_do_not_leak_between_splits
+SUBFAILED(n_anchor=1, n_web=3) tests/test_data_audit_regressions.py::DataAuditRegressions::test_replay_export_singletons_do_not_leak_between_splits
+SUBFAILED(n_anchor=2, n_web=1) tests/test_data_audit_regressions.py::DataAuditRegressions::test_replay_export_singletons_do_not_leak_between_splits
+SUBFAILED(n_anchor=3, n_web=1) tests/test_data_audit_regressions.py::DataAuditRegressions::test_replay_export_singletons_do_not_leak_between_splits
+SUBFAILED(ratio=-0.1) tests/test_data_audit_regressions.py::DataAuditRegressions::test_replay_rejects_invalid_partition_ratio
+SUBFAILED(ratio=0.0) tests/test_data_audit_regressions.py::DataAuditRegressions::test_replay_rejects_invalid_partition_ratio
+SUBFAILED(ratio=1.0) tests/test_data_audit_regressions.py::DataAuditRegressions::test_replay_rejects_invalid_partition_ratio
+SUBFAILED(ratio=1.1) tests/test_data_audit_regressions.py::DataAuditRegressions::test_replay_rejects_invalid_partition_ratio
+FAILED tests/test_data_audit_regressions.py::DataAuditRegressions::test_replay_reports_insufficient_unique_documents
+FAILED tests/test_data_audit_regressions.py::DataAuditRegressions::test_replay_tokenizer_does_not_require_space_character
+26 failed, 43 passed, 3 warnings, 8 subtests passed in 7.22s
