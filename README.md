@@ -2,7 +2,7 @@
 
 Private technical audit of the [Scanvik/RLHF continual-learning prototype](https://github.com/scanvik/RLHF/tree/51727ca482704a05e61800c49892dbaa383f91c0), prepared by Arthur Galvão Torres Venceslau with AI-assisted implementation, testing and independent blind review. Original project attribution and history remain with Scanvik; this is not an upstream contribution or public vulnerability disclosure.
 
-**Status:** rounds 1–2 are validated in `main`; round 3 is validated separately in [`audit/round3`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round3). This branch contains the first integrated checkpoint, not round 3's runtime changes. No live services were investigated or modified.
+**Status:** rounds 1–2 are validated in `main`; round 3 is validated separately in [`audit/round3`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round3). [Round 4](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round4) adds two ordinary ASGI user-journey tests and a mathematically checked score-stability contract. This branch contains the first integrated checkpoint, not subsequent runtime changes. No live services were investigated or modified.
 
 ## TL;DR
 
@@ -43,6 +43,12 @@ For evidence, precise boundaries and the change history, see the [full validated
 | Round 3 hybrid ranking | **23.0–27.9%** lower median fusion time in author runs | Three synthetic candidate workloads; independent review confirmed direction with variation |
 
 Round 3 improves two isolated operations while preserving tested outputs: similarity-score calculation and hybrid ranking metadata allocation. A third round 3 contribution extends protocol verification without changing production code. These are targeted microbenchmarks, not measured end-to-end inference or training speedups.
+
+## Round 4 — usage and mathematical evidence
+
+The latest separate branch passed **310 tests and 821 subtests**, with one local service probe excluded. Two ordinary in-process ASGI usage tests passed on original and candidate, including corpus reload and empty-corpus abstention. Web/model transport was simulated. A new similarity stability contract was verified with four Z3 obligations and finite real-score comparisons; the Lean 4 draft is not compiled. Both contributions passed independent review; no production edits or newly confirmed defects in round 4.
+
+[Round 4 report and evidence](https://github.com/Arthur-galvao/scanvik-rlhf-audit/blob/audit/round4/audit_results/round4/README.md).
 
 ## Mathematical verification and empirical method
 
