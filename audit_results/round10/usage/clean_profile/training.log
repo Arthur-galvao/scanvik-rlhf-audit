@@ -1,0 +1,21 @@
+2026-12-26 08:43:22.068 | INFO     | core.hardware:get_device_strategy:77 - Detected CPU environment. Configured 8 PyTorch threads.
+2026-12-26 08:43:22.082 | INFO     | training.m1_transformer.train:train:108 - Model initialized: 805,248 parameters | Device: cpu | Precision: float32
+2026-12-26 08:43:22.082 | INFO     | training.m1_transformer.train:train:111 - Theoretical Uniform Entropy: 4.1744 nats (vocab_size=65)
+2026-12-26 08:43:25.536 | INFO     | training.m1_transformer.train:train:129 - Step 000/120 | Train Loss: 4.1963 | Val Loss: 4.1852 | LR: 1.00e-05 | Elapsed: 0.4s
+2026-12-26 08:43:27.147 | INFO     | training.m1_transformer.train:train:129 - Step 030/120 | Train Loss: 3.3450 | Val Loss: 3.3472 | LR: 3.10e-04 | Elapsed: 2.0s
+2026-12-26 08:43:28.611 | INFO     | training.m1_transformer.train:train:129 - Step 060/120 | Train Loss: 2.8500 | Val Loss: 2.8555 | LR: 4.78e-04 | Elapsed: 3.4s
+2026-12-26 08:43:29.856 | INFO     | training.m1_transformer.train:train:129 - Step 090/120 | Train Loss: 2.6920 | Val Loss: 2.7038 | LR: 2.25e-04 | Elapsed: 4.7s
+2026-12-26 08:43:31.413 | INFO     | training.m1_transformer.train:train:129 - Step 119/120 | Train Loss: 2.7033 | Val Loss: 2.6678 | LR: 5.02e-05 | Elapsed: 6.2s
+2026-12-26 08:43:31.454 | INFO     | training.m1_transformer.train:train:152 - Training completed in 6.28 seconds (19.1 steps/s)
+2026-12-26 08:43:31.467 | INFO     | training.m1_transformer.train:train:165 - Checkpoint saved to checkpoints/minigpt_shakespeare.pt
+2026-12-26 08:43:31.851 | INFO     | core.hardware:get_device_strategy:77 - Detected CPU environment. Configured 8 PyTorch threads.
+
+============================================================
+🎭 GENERATED AUTOREGRESSIVE SHAKESPEARE SAMPLE:
+============================================================
+ROMEO:
+A:
+SEONThor and i myoun he t wourth ber miso himethe wis 
+============================================================
+
+RESULT {"source_tree": "68fca0233542be3149358558df8df48bb2bd76ae", "remote_main": "383de2b8ce74ff7ea04b3dcaad87a2bf2cfa18c3", "dataset_sha256": "86c4e6aa9db7c042ec79f339dcb96d42b0075e16b8fc2e86bf0ca57e2dc565ed", "dataset_bytes": 1115394, "data_lengths": [1003854, 55770, 55770], "vocab_size": 65, "seed": 20261226, "torch_version": "2.14.1+cpu", "python": "3.12.16", "cpu_threads": 8, "device": "cpu", "params": 805248, "steps": 120, "batch": 8, "block": 64, "train_tokens_seen": 61440, "heldout_initial": {"tokens": 16384, "windows": 256, "ce_nats": 4.189986944198608, "perplexity": 66.02192898559072, "accuracy": 0.0262451171875}, "heldout_trained": {"tokens": 16384, "windows": 256, "ce_nats": 2.6642307713627815, "perplexity": 14.356901557507195, "accuracy": 0.270263671875}, "train_wall_seconds": 9.462220660999947, "checkpoint_bytes": 3303827, "checkpoint_sha256": "9689a69afe767ce3f8e534fc2bef6528fdd53fb04d3ffe1d43b8501ad1298403", "reload_generate_seconds": 0.5242797820000078, "prompt_chars": 8, "generated_chars": 208, "maxrss_kib": 402160, "model_generation_parity": [{"new_tokens": 12, "mode": "greedy", "exact_equal": true, "seconds": {"True": [0.02838760299994192, 0.013053524000042671, 0.013604851000081908], "False": [0.027619690999927116, 0.02001472400002058, 0.03544567399990228]}}, {"new_tokens": 12, "mode": "seeded", "exact_equal": true, "seconds": {"True": [0.046055443000000196, 0.025992749000010917, 0.02700771199999963], "False": [0.02559101200006353, 0.03414616600002773, 0.03352348299995356]}}, {"new_tokens": 200, "mode": "greedy", "exact_equal": true, "seconds": {"True": [0.46895332200006123, 0.4395018910000772, 0.48649005699996906], "False": [0.49768174700000145, 0.41222137800002656, 0.4482618890000367]}}, {"new_tokens": 200, "mode": "seeded", "exact_equal": true, "seconds": {"True": [0.39796240699990904, 0.4538355470000397, 0.3985443799999757], "False": [0.45645264899997073, 0.4591230140000562, 0.5629830850000417]}}]}

@@ -1,0 +1,10 @@
+
+real	0m20.071s
+user	1m51.826s
+sys	0m0.803s
+
+real	0m3.558s
+user	0m6.940s
+sys	0m0.144s
+{'cli_exit': 0, 'default_tokens': 200, 'encoded_prompt_chars': 29, 'output_chars': 229, 'passed': True}
+Results and locally trained checkpoint: <temporary-checkout>

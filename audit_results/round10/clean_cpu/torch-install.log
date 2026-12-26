@@ -1,0 +1,7 @@
+Using Python 3.12.16 environment at: <fresh-venv>
+Resolved 1 package in 5.09s
+Downloading torch (187.2MiB)
+ Downloaded torch
+Prepared 1 package in 2.29s
+Installed 1 package in 47ms
+ + torch==2.14.1+cpu (from https://download-r2.pytorch.org/whl/cpu/torch-2.14.1%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl#sha256=5a6363570c753812540a05eb82380e329469cbe668643e88111414c12627711f)

@@ -1,0 +1,113 @@
+{
+  "source_tree": "68fca0233542be3149358558df8df48bb2bd76ae",
+  "remote_main": "383de2b8ce74ff7ea04b3dcaad87a2bf2cfa18c3",
+  "dataset_sha256": "86c4e6aa9db7c042ec79f339dcb96d42b0075e16b8fc2e86bf0ca57e2dc565ed",
+  "dataset_bytes": 1115394,
+  "data_lengths": [
+    1003854,
+    55770,
+    55770
+  ],
+  "vocab_size": 65,
+  "seed": 20261226,
+  "torch_version": "2.16.0+cpu",
+  "python": "3.12.16",
+  "cpu_threads": 8,
+  "device": "cpu",
+  "params": 805248,
+  "steps": 120,
+  "batch": 8,
+  "block": 64,
+  "train_tokens_seen": 61440,
+  "heldout_initial": {
+    "tokens": 16384,
+    "windows": 256,
+    "ce_nats": 4.189986944198608,
+    "perplexity": 66.02192898559072,
+    "accuracy": 0.0262451171875
+  },
+  "heldout_trained": {
+    "tokens": 16384,
+    "windows": 256,
+    "ce_nats": 2.664230778813362,
+    "perplexity": 14.356901664474448,
+    "accuracy": 0.270263671875
+  },
+  "train_wall_seconds": 9.700494001000038,
+  "checkpoint_bytes": 3303827,
+  "checkpoint_sha256": "dbd560b2aae31da38871153645080b9e8a3f92e5ad71b55d94676b93f87de19f",
+  "reload_generate_seconds": 0.5150935920000279,
+  "prompt_chars": 8,
+  "generated_chars": 208,
+  "maxrss_kib": 400884,
+  "model_generation_parity": [
+    {
+      "new_tokens": 12,
+      "mode": "greedy",
+      "exact_equal": true,
+      "seconds": {
+        "True": [
+          0.030389332000027025,
+          0.011081902999990234,
+          0.010513539999976729
+        ],
+        "False": [
+          0.01838633399995615,
+          0.018712056000026678,
+          0.016854387000023507
+        ]
+      }
+    },
+    {
+      "new_tokens": 12,
+      "mode": "seeded",
+      "exact_equal": true,
+      "seconds": {
+        "True": [
+          0.024225440000009257,
+          0.014595171999985723,
+          0.009734234000006836
+        ],
+        "False": [
+          0.017352991000052498,
+          0.017489753999996083,
+          0.01629387999997789
+        ]
+      }
+    },
+    {
+      "new_tokens": 200,
+      "mode": "greedy",
+      "exact_equal": true,
+      "seconds": {
+        "True": [
+          0.494983948999959,
+          0.5293880479999871,
+          0.47139153399996303
+        ],
+        "False": [
+          0.5598609410000108,
+          0.5524605100000031,
+          0.6227869279999823
+        ]
+      }
+    },
+    {
+      "new_tokens": 200,
+      "mode": "seeded",
+      "exact_equal": true,
+      "seconds": {
+        "True": [
+          0.5742826119999904,
+          0.6387860629999977,
+          0.49255450099997233
+        ],
+        "False": [
+          0.49949644899999157,
+          0.42970174099997394,
+          0.5038289369999802
+        ]
+      }
+    }
+  ]
+}

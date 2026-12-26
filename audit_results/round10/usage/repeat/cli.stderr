@@ -1,0 +1,1 @@
+2026-12-26 08:42:04.025 -03:00 | INFO     | core.hardware:get_device_strategy:77 - Detected CPU environment. Configured 8 PyTorch threads.
