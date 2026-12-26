@@ -80,6 +80,37 @@ class CitationMetrics:
     summary: str = ""
 
 
+def _tokens_match(t1: str, t2: str) -> bool:
+    """Morphological prefix/stem matching for English terms."""
+    if t1 == t2:
+        return True
+    if len(t1) >= 4 and len(t2) >= 4:
+        min_p = min(4, len(t1), len(t2))
+        if t1[:min_p] == t2[:min_p] and abs(len(t1) - len(t2)) <= 6:
+            return True
+    return False
+
+
+def _matched_claim_tokens(claim: list[str], context: set[str]) -> set[str]:
+    """Index the exact default prefix/length relation; never approximate it."""
+    words = set(claim)
+    matched = words & context
+    missing = [word for word in words - matched if len(word) >= 4]
+    if not missing:
+        return matched
+    # Only allocate buckets for prefixes that could add a missing match.
+    lengths: dict[str, set[int]] = {word[:4]: set() for word in missing}
+    for word in context:
+        bucket = lengths.get(word[:4])
+        if bucket is not None and len(word) >= 4:
+            bucket.add(len(word))
+    for word in missing:
+        size = len(word)
+        if any(abs(size - other) <= 6 for other in lengths[word[:4]]):
+            matched.add(word)
+    return matched
+
+
 class CitationVerifier:
     """Extracts citation markers, segments atomic propositions, and verifies entailment."""
 
@@ -119,16 +150,7 @@ class CitationVerifier:
         """Normalize text into lowercase alphanumeric word tokens."""
         return re.findall(r"\b[a-zA-Z0-9_-]+\b", text.lower())
 
-    @staticmethod
-    def _tokens_match(t1: str, t2: str) -> bool:
-        """Morphological prefix/stem matching for English terms."""
-        if t1 == t2:
-            return True
-        if len(t1) >= 4 and len(t2) >= 4:
-            min_p = min(4, len(t1), len(t2))
-            if t1[:min_p] == t2[:min_p] and abs(len(t1) - len(t2)) <= 6:
-                return True
-        return False
+    _tokens_match = staticmethod(_tokens_match)
 
     def extract_citations(self, text: str) -> list[CitationTag]:
         """Parse all inline citation markers from text into structured CitationTag objects."""
@@ -352,10 +374,13 @@ class CitationVerifier:
             content_claim_tokens = claim_tokens
 
         # Lexical containment with morphological prefix matching
-        contained_hits = sum(
-            1 for t in content_claim_tokens
-            if any(self._tokens_match(t, c) for c in context_tokens)
-        )
+        if self._tokens_match is _tokens_match:
+            matches = _matched_claim_tokens(claim_tokens, context_tokens).__contains__
+        else:
+            # Keep custom matchers' call order, including repeated claim tokens.
+            def matches(token: str) -> bool:
+                return any(self._tokens_match(token, c) for c in context_tokens)
+        contained_hits = sum(1 for t in content_claim_tokens if matches(t))
         c_lex = contained_hits / len(content_claim_tokens)
 
         # Direct negation inversion penalty: If claim has opposite polarity and high lexical overlap, reject entailment
@@ -373,7 +398,7 @@ class CitationVerifier:
         # Jaccard token overlap
         claim_set = set(claim_tokens)
         intersection_count = sum(
-            1 for t in claim_set if any(self._tokens_match(t, c) for c in context_tokens)
+            1 for t in claim_set if matches(t)
         )
         union_size = len(claim_set.union(context_tokens))
         j_token = intersection_count / union_size if union_size else 0.0

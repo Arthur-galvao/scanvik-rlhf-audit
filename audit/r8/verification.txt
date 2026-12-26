@@ -1,0 +1,13 @@
+c42ee12471244b987532d1c83784a21d1cab5b80
+Lean (version 4.22.0, x86_64-unknown-linux-gnu, commit ba2cbbf09d4978f416e0ebd1fceeebc2c4138c05, Release)
+'Scanvik.R8.take_ins_take' depends on axioms: [propext]
+'Scanvik.R8.bounded_eq_prefix' depends on axioms: [propext]
+'Scanvik.R8.full_constant' depends on axioms: [propext]
+'Scanvik.R8.ties_keep_earliest' depends on axioms: [propext]
+'Scanvik.R8.Lex.gap_iff_interval' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Scanvik.R8.Lex.index_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Scanvik.R8.Lex.hit_count_correct' depends on axioms: [propext, Classical.choice, Quot.sound]
+Axiom audit: checked 7 theorem reports; core allowlist only
+Mutation rejected: StableTopK (StableTopK.lean:59:19: error: unsolved goals)
+Mutation rejected: LexicalProjection (LexicalProjection.lean:41:42: error: Application type mismatch: In the application)
+BM25 normal-use fixtures: 121 corpora; 4008 query/limit comparisons passed

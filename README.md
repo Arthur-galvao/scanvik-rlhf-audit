@@ -2,17 +2,17 @@
 
 Independent technical audit of the [Scanvik/RLHF continual-learning prototype](https://github.com/scanvik/RLHF/tree/51727ca482704a05e61800c49892dbaa383f91c0), prepared by Arthur Galvão Torres Venceslau with AI-assisted implementation, testing and independent blind review. Original project attribution and history remain with Scanvik; this is not an upstream contribution or public vulnerability disclosure.
 
-**Status:** rounds 1–2 are validated in `main`; round 3 is validated separately in [`audit/round3`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round3); round 4 adds usage and mathematical verification in [`audit/round4`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round4). [Round 5](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round5) adds the verified BM25 optimization and an isolated Blood pilot. [Round 6](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round6) adds kernel-checked Lean 4 proofs and a validated CPU lexical-embedding optimization. [Round 7](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round7) adds compatibility-preserving dependency maintenance. **This is the separate stricter variant for Python 3.11–3.12 only.** No live services were investigated or modified.
+**Status:** rounds 1–2 are validated in `main`; round 3 is validated separately in [`audit/round3`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round3); round 4 adds usage and mathematical verification in [`audit/round4`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round4). [Round 5](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round5) adds the verified BM25 optimization and an isolated Blood pilot. [Round 6](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round6) adds kernel-checked Lean 4 proofs and a validated CPU lexical-embedding optimization. [Round 7](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round7) adds compatibility-preserving dependency maintenance. [Round 8](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round8) adds an independently reviewed lexical optimization and seven more machine-checked Lean declarations on top of the stricter Python 3.11–3.12 variant. No live services were investigated or modified.
 
 ## TL;DR
 
-| Metric | Original baseline | Rounds 1–2 | Round 3 | Round 4 | Round 5 | Round 6 |
-|---|---:|---:|---:|---:|---:|---:|
-| Offline tests passed | 232 | 296 | 308 | 310 | 312 | **318** |
-| Generated subtests passed | — | 161 | 821 | 821 | 821 | **862** |
-| Added test methods (cumulative) | — | 64 | 76 | 78 | 80 | **86** |
-| Local Ollama probe excluded | 1 | 1 | 1 | 1 | 1 | 1 |
-| Dependency warnings | 2 | 2 | 2 | 2 | 2 | 2 |
+| Metric | Original baseline | Rounds 1–2 | Round 3 | Round 4 | Round 5 | Round 6–7 | Round 8 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Offline tests passed | 232 | 296 | 308 | 310 | 312 | 318 | **321** |
+| Generated subtests passed | — | 161 | 821 | 821 | 821 | 862 | **862** |
+| Added test methods (cumulative) | — | 64 | 76 | 78 | 80 | 86 | **89** |
+| Local Ollama probe excluded | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| Dependency warnings | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
 | Independent blind review | — | Approved with limits | Approved with limits | Approved with limits | Approved with limits | Approved with limits | Approved with limits |
 
 The round 3 suite passed four times in the same CPU environment, including three runs with different Python hash seeds. These are test counts, **not counts of distinct bugs or vulnerabilities**.
@@ -78,6 +78,14 @@ A real compiled Blood 0.0.23 kernel (isolated experiment) was ~3.4× faster on a
 Published advisory lookup of all 133 external package/version pairs in the exact original and compatible lock reduced flagged packages from **6 to 2** (51 to 45 advisory records; aliases may overlap). Four verified patched wheels are installed in the test overlay, with a byte-bound inventory, wheel hashes and offline smoke checks reproduced independently. The integrated round-6 runtime passed 318 tests / 862 subtests using the four patched wheels. The rest of the test environment is not a full lockfile install. That compatibility-preserving branch retains Python 3.10 support with two outstanding packages. This separate branch raises the minimum interpreter to 3.11 and resolves both remaining packages plus required dependency changes. Exact current lock query: **zero returned OSV matches for 124 external package/version combinations**. See [the stricter alternative and its validation limits](audit_results/DEPENDENCIES_PY311.md). The integrated suite with the patched wheel overlays also passed 318 tests / 862 subtests. This is not a guarantee that the software has no vulnerabilities.
 
 [Compatibility-preserving report](audit_results/DEPENDENCIES.md) · [Strict alternative](audit_results/DEPENDENCIES_PY311.md) · [Round 7 evidence](audit_results/round7/README.md). No attack reproduction or tests on external services.
+
+## Round 8 — faster lexical citation matching and more formal contracts
+
+The default lexical citation check now indexes only needed prefixes and context token lengths instead of repeated existential scans, preserving the exact default token predicate, duplicate weighting and arithmetic. Author A/B on 30 stored golden answer/context pairs: **4.83–4.91×** faster lexical check, 2.23–2.32× faster full citation verification. Independent reproduction measured 4.93× and 2.22× respectively. Tiny controls were effectively flat; a synthetic homogeneous-prefix corpus was 14% slower. Independent normal-use tests matched 9,000 exact decisions/scores, 500 stateful custom matcher call traces and 100 full citation reports. No semantic or live model quality claim.
+
+Seven further Lean 4.22.0 declarations were kernel-checked and independently reproduced, taking the cumulative total to **16**. The lexical model proves equivalence of the original existential predicate and restricted projected index for post-tokenization inputs; the stable top-k model proves exact full-sort prefix equivalence for bounded insertion, and earliest-row preservation for all equal natural-number rank keys. Two mutated proof inputs were rejected. BM25 correspondence: 4,008 real comparisons in 121 corpora. Final integrated suite atop the reviewed Python 3.11+ dependency lock: 321 passed, 862 subtests, one local service test deselected. The Lean theorems do not prove Python or float behavior, semantic entailment, or speed.
+
+[Round 8 report](audit_results/round8/README.md) · [Timing and comparator](audit_results/round8/citations/README.md) · [Lean proof and reproduction](audit/r8/LEAN.md).
 
 ## Mathematical verification and empirical method
 
