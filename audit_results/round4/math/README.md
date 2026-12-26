@@ -10,14 +10,14 @@ Let a query and two fixed reference signatures have equal positive length `n`. T
 
 **Evidence.** [Python checker](check_stability.py) verifies four exact SMT obligations (one-coordinate bound, induction base/step and order preservation) using Z3. Summing the single-coordinate inequality yields the bound for any finite equal-length vectors; dividing by positive `n` preserves it in rational arithmetic. The Python implementation was compared separately with a count/rational oracle on 1,069 ordered signature pairs. Exhaustive binary lengths 1–4 and ternary length 3 covered 24,363 query/edit/reference triples and 601,345 query/edit/reference-pair tuples. Of the latter, 10,116 satisfied the strict-margin premise, including **1,896 with actual edits**. The real, cached Python scores preserved order in every qualifying case. [Exact output](results.txt).
 
-**Lean status:** [standalone Lean 4 source](SimilarityStability.lean) formalizes the natural-number count bound and ranking implication. It contains no `sorry` or axioms introduced by this file. No Lean toolchain was installed in the validation environment: the source is **not kernel-checked here**. The Z3 run and Python correspondence are checked, independently of Lean source validity. The code imports Lean core rather than Mathlib.
+**Lean status on this revision:** the original three declarations were kernel-checked unmodified in round 6 with Lean 4.22.0. The [current source](SimilarityStability.lean) contains six kernel-checked declarations, including a shared-coordinate ranking theorem and a tight-bound example. [Compiler evidence, axiom inventory and limits](../../round6/lean/README.md). The earlier round-4 snapshot remains a historical uncompiled draft.
 
 **Reproduce** from the repository root in an isolated environment with the tested project dependencies and `z3-solver`:
 
 ```sh
 PYTHONPATH=. python audit_results/round4/math/check_stability.py
-# With a local Lean 4 toolchain, separately kernel-check the Lean draft:
-lean audit_results/round4/math/SimilarityStability.lean
+# With the pinned Lean 4.22.0 on PATH (or LEAN=/absolute/path/to/lean):
+sh audit_results/round6/lean/verify.sh
 ```
 
 **Limits.** A one-word edit to a document need not change only one signature coordinate. The LSH candidate set may change; the guarantee compares fixed references, not end-to-end search or the semantic similarity of texts. The induction is about integer counts and exact normalized rationals. Finite Python checks use normal floating-point division; they do not prove every possible float-level outcome for arbitrary lengths. No runtime or production behavior changed.

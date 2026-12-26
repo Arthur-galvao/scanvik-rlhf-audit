@@ -34,12 +34,30 @@ class SimpleHashEmbedder:
             else:
                 ngrams.append(clean)
 
+        # CPU NumPy views share the tensor storage and update the same float32
+        # bucket without a pair of scalar PyTorch indexing operations per gram.
+        buckets = vec
+        if vec.device.type == "cpu" and type(vec) is torch.Tensor:
+            try:
+                # Functionalization can expose a NumPy view but lose external
+                # writes because they bypass the tensor's registered mutations.
+                # The wrapper check is private; if unavailable, retain the
+                # old tensor path rather than assume aliasing is safe.
+                if (
+                    not torch.compiler.is_compiling()
+                    and not torch.jit.is_tracing()
+                    and torch._is_functional_tensor(vec) is False
+                ):
+                    buckets = vec.numpy()
+            except (AttributeError, RuntimeError, TypeError):
+                # Some PyTorch builds or tensor modes do not expose NumPy views.
+                pass
         for gram in ngrams:
             # Deterministic MD5 hash bucket
             h = int(hashlib.md5(gram.encode("utf-8")).hexdigest()[:8], 16)
             idx = h % self.dim
             sign = 1.0 if (h >> 31) & 1 else -1.0
-            vec[idx] += sign
+            buckets[idx] += sign
 
         norm = torch.norm(vec, p=2)
         if norm > 1e-12:

@@ -1,0 +1,8 @@
+Lean (version 4.22.0, x86_64-unknown-linux-gnu, commit ba2cbbf09d4978f416e0ebd1fceeebc2c4138c05, Release)
+Source SHA-256: 5ae5e3ae548c4dea628aa560ef87c2b73285dbac4340074447cf12f255e1426b  BucketAccumulation.lean
+lean --trust=0 -DwarningAsError=true -j 1 -o <temp>/BucketAccumulation.olean BucketAccumulation.lean
+'BucketAccumulation.coordinate_sum' depends on axioms: [propext, Classical.choice, Quot.sound]
+'BucketAccumulation.untouched_coordinate' depends on axioms: [propext, Classical.choice, Quot.sound]
+'BucketAccumulation.equal_totals_equal_coordinate' depends on axioms: [propext, Classical.choice, Quot.sound]
+Accepted: .olean created; three declarations match expected axiom audit.
+PASS (exit 0)

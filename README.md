@@ -1,19 +1,19 @@
 # Scanvik RLHF — correctness audit & measured improvements
 
-Private technical audit of the [Scanvik/RLHF continual-learning prototype](https://github.com/scanvik/RLHF/tree/51727ca482704a05e61800c49892dbaa383f91c0), prepared by Arthur Galvão Torres Venceslau with AI-assisted implementation, testing and independent blind review. Original project attribution and history remain with Scanvik; this is not an upstream contribution or public vulnerability disclosure.
+Independent technical audit of the [Scanvik/RLHF continual-learning prototype](https://github.com/scanvik/RLHF/tree/51727ca482704a05e61800c49892dbaa383f91c0), prepared by Arthur Galvão Torres Venceslau with AI-assisted implementation, testing and independent blind review. Original project attribution and history remain with Scanvik; this is not an upstream contribution or public vulnerability disclosure.
 
-**Status:** rounds 1–2 are validated in `main`; round 3 is validated separately in [`audit/round3`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round3); round 4 adds usage and mathematical verification in [`audit/round4`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round4). [Round 5](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round5) adds the verified BM25 optimization and an isolated Blood pilot. This branch contains all five rounds. No live services were investigated or modified.
+**Status:** rounds 1–2 are validated in `main`; round 3 is validated separately in [`audit/round3`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round3); round 4 adds usage and mathematical verification in [`audit/round4`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round4). [Round 5](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round5) adds the verified BM25 optimization and an isolated Blood pilot. [Round 6](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round6) adds kernel-checked Lean 4 proofs and a validated CPU lexical-embedding optimization. This branch contains all six rounds. No live services were investigated or modified.
 
 ## TL;DR
 
-| Metric | Original baseline | Rounds 1–2 | Round 3 | Round 4 | Round 5 |
-|---|---:|---:|---:|---:|---:|
-| Offline tests passed | 232 | 296 | 308 | 310 | **312** |
-| Generated subtests passed | — | 161 | 821 | 821 | **821** |
-| Added test methods (cumulative) | — | 64 | 76 | 78 | **80** |
-| Local Ollama probe excluded | 1 | 1 | 1 | 1 | 1 |
-| Dependency warnings | 2 | 2 | 2 | 2 | 2 |
-| Independent blind review | — | Approved with limits | Approved with limits | Approved with limits | Approved with limits |
+| Metric | Original baseline | Rounds 1–2 | Round 3 | Round 4 | Round 5 | Round 6 |
+|---|---:|---:|---:|---:|---:|---:|
+| Offline tests passed | 232 | 296 | 308 | 310 | 312 | **318** |
+| Generated subtests passed | — | 161 | 821 | 821 | 821 | **862** |
+| Added test methods (cumulative) | — | 64 | 76 | 78 | 80 | **86** |
+| Local Ollama probe excluded | 1 | 1 | 1 | 1 | 1 | 1 |
+| Dependency warnings | 2 | 2 | 2 | 2 | 2 | 2 |
+| Independent blind review | — | Approved with limits | Approved with limits | Approved with limits | Approved with limits | Approved with limits | Approved with limits |
 
 The round 3 suite passed four times in the same CPU environment, including three runs with different Python hash seeds. These are test counts, **not counts of distinct bugs or vulnerabilities**.
 
@@ -48,7 +48,7 @@ Round 3 improves two isolated operations while preserving tested outputs: simila
 
 The end-to-end **local ASGI reader journey** passed on the original and candidate: correct source-grounded response, repeated query reuse, persisted corpus reload into a fresh app instance and abstention on an empty corpus. Web fetch and model response are deterministic stubs; application routing, search, citation plumbing, cache and JSONL are real. This is compatibility coverage, not a live LLM test or a new defect. Both test methods were independently reproduced. Full offline suite: 310 passed, 821 subtests, one deselected.
 
-The [new mathematical contract](audit_results/round4/math/README.md) bounds normalized coordinate-match score changes by e/n after e coordinate edits to a length-n query; a fixed-reference lead greater than 2e matches preserves strict order. Four Z3 obligations passed and independent checking reproduced the results plus 9,280 additional edited-query qualifying cases. The Lean 4 source is a draft, not kernel-checked. No runtime changes in round 4.
+The [new mathematical contract](audit_results/round4/math/README.md) bounds normalized coordinate-match score changes by e/n after e coordinate edits to a length-n query; a fixed-reference lead greater than 2e matches preserves strict order. Four Z3 obligations passed and independent checking reproduced the results plus 9,280 additional edited-query qualifying cases. The initial Lean 4 draft was subsequently compiled and extended under Lean 4.22.0 in round 6. No runtime changes in round 4.
 
 - [Reader journey](audit_results/usage/README.md) · [Integrated test log](audit_results/round4/integrated-suite.log)
 - [Round 4 review and limits](audit_results/round4/README.md)
@@ -61,6 +61,18 @@ A real compiled Blood 0.0.23 kernel (isolated experiment) was ~3.4× faster on a
 
 [Round 5 results](audit_results/round5/README.md) · [BM25 benchmark](audit_results/round5/bm25/README.md) · [Blood direct-call pilot](experiments/blood_similarity/README.md) · [Fixed-snapshot experiment](experiments/blood_similarity/SNAPSHOT.md)
 
+## Round 6 — kernel-checked proofs and lexical-embedding performance
+
+**Lean 4.22.0:** both proof files were actually compiled with `--trust=0` and warnings as errors, and independently recompiled. Six declarations establish exact natural-count stability and strict-margin preservation for two fixed references sharing aligned query edits, including a checked equality-boundary tie. Three more establish exact integer bucket-accumulation identities (ordered fold equals a filtered sum; untouched coordinate invariant; equality given equal totals). No proof placeholders or custom axioms. The axiom audit records standard dependencies. These are abstract mathematical contracts, not formal proofs of Python, NumPy/PyTorch storage or all floating-point operations.
+
+- [Lean evidence and reproduction](audit_results/round6/lean/README.md)
+- [Similarity stability source](audit_results/round4/math/SimilarityStability.lean)
+- [Bucket accumulation source](audit_results/round6/lean/BucketAccumulation.lean)
+
+**Lexical CPU encoder:** the final reviewed implementation avoids per-gram scalar PyTorch indexing, using a shared NumPy float32 view only in ordinary eager CPU mode. Paired author runs gave 2.53–2.84× faster text search and 4.56–4.63× faster 32-text ingestion. The initial change passed its targeted tests and the integrated suite but failed the independent reviewer’s functionalization case; the final version conservatively falls back to the original path for functional tensors and uncertain configurations. Both functionalization modes now match baseline exactly. The reviewer reproduced 3.217× faster search and 4.180× ingestion on a different synthetic workload; precomputed vector control was near parity. Final whole suite: 318 passed, 862 subtests, one deselected. No learned model or live service speedup is claimed.
+
+[Round 6 report](audit_results/round6/README.md) · [Embedding benchmark](audit_results/round6/text_embedding/README.md) · [Final regression log](audit_results/round6/integrated-suite.log)
+
 ## Mathematical verification and empirical method
 
 1. Pin the original repository revision and run the unchanged offline test suite.
@@ -72,7 +84,7 @@ A real compiled Blood 0.0.23 kernel (isolated experiment) was ~3.4× faster on a
 
 Six model scripts were executed during rounds 1–2 and three in round 3. Round 3 enumerates **1,937 corrected reachable states** across three finite protocol models without violations within those models. It also includes exact-output comparisons and correspondence tests against the Python implementation. All three round 3 contributions passed blind review.
 
-Lean 4 was unavailable; Z3 and finite enumeration were used instead. These are proofs of explicitly defined abstract properties and bounded cases, **not a proof of the entire Python program**, arbitrary schedules, all floating-point inputs or production safety.
+Lean 4 was unavailable in the first rounds; Z3 and finite enumeration were used there. Round 6 compiles nine declarations under Lean 4.22.0 with `--trust=0` and warnings as errors. These are proofs of explicitly defined abstract properties and bounded cases, **not a proof of the entire Python program**, arbitrary schedules, all floating-point inputs or production safety.
 
 ## Evidence and reproduction
 
@@ -95,7 +107,7 @@ python audit_results/offline_pytest.py -p pytest_asyncio.plugin \
   -p no:cacheprovider -q -k 'not test_ollama_client_resilience'
 ```
 
-The Python test guard blocks connection, DNS and subprocess calls; it is not a substitute for OS isolation. GitHub Actions are disabled in this private copy. The original implementation overview, prerequisites, quickstart and API reference are preserved in the [original README snapshot](https://github.com/Arthur-galvao/scanvik-rlhf-audit/blob/dffd887f4e083dfb43b6769dbbb4e4c1c6f13dae/README.md).
+The Python test guard blocks connection, DNS and subprocess calls; it is not a substitute for OS isolation. GitHub Actions were disabled in this audit copy to avoid unrequested execution. The original implementation overview, prerequisites, quickstart and API reference are preserved in the [original README snapshot](https://github.com/Arthur-galvao/scanvik-rlhf-audit/blob/dffd887f4e083dfb43b6769dbbb4e4c1c6f13dae/README.md).
 
 ## Limitations & remaining validation
 
