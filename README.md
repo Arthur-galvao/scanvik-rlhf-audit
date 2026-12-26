@@ -2,18 +2,18 @@
 
 Independent technical audit of the [Scanvik/RLHF continual-learning prototype](https://github.com/scanvik/RLHF/tree/51727ca482704a05e61800c49892dbaa383f91c0), prepared by Arthur Galvão Torres Venceslau with AI-assisted implementation, testing and independent blind review. Original project attribution and history remain with Scanvik; this is not an upstream contribution or public vulnerability disclosure.
 
-**Status:** rounds 1–2 are validated in `main`; round 3 is validated separately in [`audit/round3`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round3); round 4 adds usage and mathematical verification in [`audit/round4`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round4). [Round 5](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round5) adds the verified BM25 optimization and an isolated Blood pilot. [Round 6](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round6) adds kernel-checked Lean 4 proofs and a validated CPU lexical-embedding optimization. [Round 7](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round7) adds compatibility-preserving dependency maintenance. [Round 8](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round8) adds an independently reviewed lexical optimization and seven more machine-checked Lean declarations on top of the stricter Python 3.11–3.12 variant. No live services were investigated or modified.
+**Status:** All nine reviewed rounds, including the separated dependency hardening, are integrated in this cumulative audit snapshot. Runtime requires **Python 3.11–3.12**; [round7](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round7) preserves the older 3.10-compatible dependency option with two remaining advisory-affected packages. The prior checkpoints are preserved as [round3](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round3), [round4](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round4), [round5](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round5), [round6](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round6), [round7-py311](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round7-py311), [round8](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round8), and [round9](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round9). No live services were investigated or modified.
 
 ## TL;DR
 
-| Metric | Original baseline | Rounds 1–2 | Round 3 | Round 4 | Round 5 | Round 6–7 | Round 8 |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Offline tests passed | 232 | 296 | 308 | 310 | 312 | 318 | **321** |
-| Generated subtests passed | — | 161 | 821 | 821 | 821 | 862 | **862** |
-| Added test methods (cumulative) | — | 64 | 76 | 78 | 80 | 86 | **89** |
-| Local Ollama probe excluded | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
-| Dependency warnings | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
-| Independent blind review | — | Approved with limits | Approved with limits | Approved with limits | Approved with limits | Approved with limits | Approved with limits |
+| Metric | Original baseline | Rounds 1–2 | Round 3 | Round 4 | Round 5 | Round 6–7 | Round 8 | Round 9 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Offline tests passed | 232 | 296 | 308 | 310 | 312 | 318 | 321 | **345** |
+| Generated subtests passed | — | 161 | 821 | 821 | 821 | 862 | 862 | **862** |
+| Added test methods (cumulative) | — | 64 | 76 | 78 | 80 | 86 | 89 | **113** |
+| Local Ollama probe excluded | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 1 |
+| Dependency warnings | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
+| Independent blind review | — | Approved with limits | Approved with limits | Approved with limits | Approved with limits | Approved with limits | Approved with limits | Approved with limits |
 
 The round 3 suite passed four times in the same CPU environment, including three runs with different Python hash seeds. These are test counts, **not counts of distinct bugs or vulnerabilities**.
 
@@ -87,6 +87,16 @@ Seven further Lean 4.22.0 declarations were kernel-checked and independently rep
 
 [Round 8 report](audit_results/round8/README.md) · [Timing and comparator](audit_results/round8/citations/README.md) · [Lean proof and reproduction](audit/r8/LEAN.md).
 
+## Round 9 — practical CPU generation, scalable batch indexing and Lean
+
+**Fixed a reproducible local generation failure:** the MiniGPT standalone generation entry point default requests 200 new tokens, but the cached decoder previously exceeded the learned position window. The corrected path keeps caching in-window and recomputes the shifted suffix when necessary. Six regressions fail on the prior copy and pass after correction. Independent CPU reviewer matched 256 cached and 256 uncached generation runs exactly to a full-forward sliding-window reference, and reproduced the default 200-character local CLI workflow with randomly initialized weights. This is not evidence of pretrained model quality or a live Ollama workflow.
+
+**Cached-vector ingestion:** avoid repeated matrix concatenation for a guarded ordinary batch of fresh distinct IDs and float32 NumPy vectors. At 12,000×128 cached vectors, independently measured median insertion fell 1,579.99 → 267.39 ms (**5.91×**); author runs ranged 4.41–10.06×. At 4,096 rows, independent result was 2.54×. Subsequent 12 searches were 0.97 ms slower total on the biggest independent workload; no query speedup claim. Blind reviewer caught a class-level cancellation callback regression; the final guard retains both tested hook paths. 150 independent result comparisons matched exactly.
+
+Five further Lean 4.22.0 declarations were actually compiled and independently reviewed: serial vs batch publication, first-error accepted prefix, full columns and ID/row alignment. Total across rounds 6/8/9: **21 declarations**. Reversing row order was rejected; 1,060 ordinary API scenarios matched the abstract correspondence in the original and optimized implementation. These proofs do not establish Python/NumPy float semantics, concurrent observation or behavior on memory allocation failures. Final integrated CPU suite: **345 tests passed, 862 subtests**, one service probe deselected. All 21 Lean declarations recompiled on the same cumulative candidate.
+
+[Round 9 report](audit_results/round9/README.md) · [Standalone generation tests](audit_results/round9/reproduction/README.md) · [Batch data and benchmark](audit/r9/DENSE_BATCH.md) · [Lean proofs](audit/r9/lean/README.md).
+
 ## Mathematical verification and empirical method
 
 1. Pin the original repository revision and run the unchanged offline test suite.
@@ -98,7 +108,7 @@ Seven further Lean 4.22.0 declarations were kernel-checked and independently rep
 
 Six model scripts were executed during rounds 1–2 and three in round 3. Round 3 enumerates **1,937 corrected reachable states** across three finite protocol models without violations within those models. It also includes exact-output comparisons and correspondence tests against the Python implementation. All three round 3 contributions passed blind review.
 
-Lean 4 was unavailable in the first rounds; Z3 and finite enumeration were used there. Round 6 compiles nine declarations under Lean 4.22.0 with `--trust=0` and warnings as errors. These are proofs of explicitly defined abstract properties and bounded cases, **not a proof of the entire Python program**, arbitrary schedules, all floating-point inputs or production safety.
+Lean 4 was unavailable in the first rounds; Z3 and finite enumeration were used there. Rounds 6, 8 and 9 compile twenty-one declarations under Lean 4.22.0 with `--trust=0` and warnings as errors. These are proofs of explicitly defined abstract properties and bounded cases, **not a proof of the entire Python program**, arbitrary schedules, all floating-point inputs or production safety.
 
 ## Evidence and reproduction
 
@@ -124,6 +134,8 @@ python audit_results/offline_pytest.py -p pytest_asyncio.plugin \
 The Python test guard blocks connection, DNS and subprocess calls; it is not a substitute for OS isolation. GitHub Actions were disabled in this audit copy to avoid unrequested execution. The original implementation overview, prerequisites, quickstart and API reference are preserved in the [original README snapshot](https://github.com/Arthur-galvao/scanvik-rlhf-audit/blob/dffd887f4e083dfb43b6769dbbb4e4c1c6f13dae/README.md).
 
 ## Limitations & remaining validation
+
+The audit is not exhausted. Highest-value next checks are a full clean install from the exact resolved lock on supported platforms; representative real-model/GPU workflow and quality evaluation in an authorized environment; and end-to-end latency, memory and scalability measurements against representative datasets. The audited CPU tests and advisory snapshot are not production/security certification.
 
 - No live Ollama/Hugging Face training, real model promotion, GPU run or production infrastructure verification was performed.
 - Some potential areas (including deeper HF worker/gate and orchestration investigation) were not completed. Existing passing tests do not establish complete coverage.

@@ -142,6 +142,40 @@ class DenseEmbeddingIndex:
         embeddings: Optional[Sequence[Union[torch.Tensor, np.ndarray, Sequence[float]]]] = None,
     ) -> None:
         """Batch add documents to the dense index."""
+        # Cached numeric embeddings are commonly supplied as one NumPy matrix.
+        # Do not reorder callbacks, replacement/removal, or subclass hooks.
+        if (
+            type(documents) is list and len(documents) >= 32
+            and type(embeddings) is np.ndarray and embeddings.ndim == 2
+            and embeddings.shape == (len(documents), self.dim)
+            and embeddings.dtype == np.float32
+            and type(self) is DenseEmbeddingIndex
+            and "add_document" not in self.__dict__
+            and "_to_unit_tensor" not in self.__dict__
+            and DenseEmbeddingIndex.add_document is _CANONICAL_ADD_DOCUMENT
+            and DenseEmbeddingIndex._to_unit_tensor is _CANONICAL_TO_UNIT_TENSOR
+            and all(type(doc) is RetrievalDocument and type(doc.doc_id) is str for doc in documents)
+        ):
+            ids = [doc.doc_id for doc in documents]
+            unique = set(ids)
+            if len(unique) == len(ids) and not any(key in self.documents for key in unique):
+                rows = []
+                try:
+                    # Keep the scalar normalization (including its rounding) exact.
+                    for row in embeddings:
+                        rows.append(self._to_unit_tensor(row).unsqueeze(0))
+                finally:
+                    # Also publish the valid prefix if a later row fails.
+                    count = len(rows)
+                    if count:
+                        if self.embedding_matrix is not None:
+                            rows.insert(0, self.embedding_matrix)
+                        matrix = rows[0] if len(rows) == 1 else torch.cat(rows, dim=0)
+                        self.documents.update(zip(ids[:count], documents))
+                        self.doc_ids.extend(ids[:count])
+                        self.embedding_matrix = matrix
+                return
+
         for i, doc in enumerate(documents):
             emb = embeddings[i] if embeddings is not None else None
             self.add_document(doc, embedding=emb)
@@ -209,3 +243,9 @@ class DenseEmbeddingIndex:
 
     def __len__(self) -> int:
         return len(self.doc_ids)
+
+
+# The fast path is only for the original methods. Class-level instrumentation
+# (for example progress or cancellation wrappers) must observe each commit.
+_CANONICAL_ADD_DOCUMENT = DenseEmbeddingIndex.add_document
+_CANONICAL_TO_UNIT_TENSOR = DenseEmbeddingIndex._to_unit_tensor

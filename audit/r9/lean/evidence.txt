@@ -1,0 +1,18 @@
+Lean (version 4.22.0, x86_64-unknown-linux-gnu, commit ba2cbbf09d4978f416e0ebd1fceeebc2c4138c05, Release)
+'DenseBatch.bulk_eq_singles' depends on axioms: [propext]
+'DenseBatch.failure_prefix' depends on axioms: [propext]
+'DenseBatch.columns_exact' depends on axioms: [propext]
+'DenseBatch.zip_columns' depends on axioms: [propext, Quot.sound]
+'DenseBatch.row_id_alignment' depends on axioms: [propext, Quot.sound]
+Axiom audit: 5 theorems; allowlist: propext, Quot.sound
+Mutation rejected by theorem and concrete witness: reverse accepted rows
+Implementation: 4b99f02c363d731951a5d01d4ac641f072e94c7d
+Small-list scenarios passed: 732; {'success': 120, 'shape': 306, 'missing': 306}
+Python 3.12.16, torch 2.16.0+cpu, NumPy 2.5.3, CPU
+Matrix scenarios passed: 328; {'success': 8, 'nonfinite': 320}
+Compared visible ordered IDs, document payloads, all row bits and ordinary exceptions.
+Implementation: dd24ac87183fc1808d42c0347b962cb8fe37b8ab
+Small-list scenarios passed: 732; {'success': 120, 'shape': 306, 'missing': 306}
+Python 3.12.16, torch 2.16.0+cpu, NumPy 2.5.3, CPU
+Matrix scenarios passed: 328; {'success': 8, 'nonfinite': 320}
+Compared visible ordered IDs, document payloads, all row bits and ordinary exceptions.
