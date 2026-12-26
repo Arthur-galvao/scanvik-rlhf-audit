@@ -2,18 +2,18 @@
 
 Private technical audit of the [Scanvik/RLHF continual-learning prototype](https://github.com/scanvik/RLHF/tree/51727ca482704a05e61800c49892dbaa383f91c0), prepared by Arthur Galvão Torres Venceslau with AI-assisted implementation, testing and independent blind review. Original project attribution and history remain with Scanvik; this is not an upstream contribution or public vulnerability disclosure.
 
-**Status:** rounds 1–2 are validated in `main`; round 3 is validated separately in [`audit/round3`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round3). This branch contains the first integrated checkpoint plus round 3. No live services were investigated or modified.
+**Status:** rounds 1–2 are validated in `main`; round 3 is validated separately in [`audit/round3`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round3); round 4 adds usage and mathematical verification in [`audit/round4`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round4). This branch contains the first integrated checkpoint and both follow-ups. No live services were investigated or modified.
 
 ## TL;DR
 
-| Metric | Original baseline | Rounds 1–2 | Round 3 |
-|---|---:|---:|---:|
-| Offline tests passed | 232 | 296 | **308** |
-| Generated subtests passed | — | 161 | **821** |
-| Added test methods (cumulative) | — | 64 | **76** |
-| Local Ollama probe excluded | 1 | 1 | 1 |
-| Dependency warnings | 2 | 2 | 2 |
-| Independent blind review | — | Approved with limits | Approved with limits |
+| Metric | Original baseline | Rounds 1–2 | Round 3 | Round 4 |
+|---|---:|---:|---:|---:|
+| Offline tests passed | 232 | 296 | 308 | **310** |
+| Generated subtests passed | — | 161 | 821 | **821** |
+| Added test methods (cumulative) | — | 64 | 76 | **78** |
+| Local Ollama probe excluded | 1 | 1 | 1 | 1 |
+| Dependency warnings | 2 | 2 | 2 | 2 |
+| Independent blind review | — | Approved with limits | Approved with limits | Approved with limits |
 
 The round 3 suite passed four times in the same CPU environment, including three runs with different Python hash seeds. These are test counts, **not counts of distinct bugs or vulnerabilities**.
 
@@ -43,6 +43,15 @@ For evidence, precise boundaries and the change history, see the [full validated
 | Round 3 hybrid ranking | **23.0–27.9%** lower median fusion time in author runs | Three synthetic candidate workloads; independent review confirmed direction with variation |
 
 Round 3 improves two isolated operations while preserving tested outputs: similarity-score calculation and hybrid ranking metadata allocation. A third round 3 contribution extends protocol verification without changing production code. These are targeted microbenchmarks, not measured end-to-end inference or training speedups.
+
+## Round 4 — ordinary application usage and mathematical contracts
+
+The end-to-end **local ASGI reader journey** passed on the original and candidate: correct source-grounded response, repeated query reuse, persisted corpus reload into a fresh app instance and abstention on an empty corpus. Web fetch and model response are deterministic stubs; application routing, search, citation plumbing, cache and JSONL are real. This is compatibility coverage, not a live LLM test or a new defect. Both test methods were independently reproduced. Full offline suite: 310 passed, 821 subtests, one deselected.
+
+The [new mathematical contract](audit_results/round4/math/README.md) bounds normalized coordinate-match score changes by e/n after e coordinate edits to a length-n query; a fixed-reference lead greater than 2e matches preserves strict order. Four Z3 obligations passed and independent checking reproduced the results plus 9,280 additional edited-query qualifying cases. The Lean 4 source is a draft, not kernel-checked. No runtime changes in round 4.
+
+- [Reader journey](audit_results/usage/README.md) · [Integrated test log](audit_results/round4/integrated-suite.log)
+- [Round 4 review and limits](audit_results/round4/README.md)
 
 ## Mathematical verification and empirical method
 

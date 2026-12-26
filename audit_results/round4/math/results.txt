@@ -1,0 +1,8 @@
+z3=5.5.0
+UNSAT: single-coordinate editing bound (both directions)
+UNSAT: empty vector (count invariant only)
+UNSAT: one induction step on exact match counts
+UNSAT: strict margin greater than 2e preserves order
+Concrete boundary: n=2, e=1, lead=2 matches becomes a tie
+scorer/rational pairs=1069, edit/reference triples=24363, query/edit/reference-pair tuples=601345, qualifying margins=10116, qualifying with a changed query=1896
+PASS

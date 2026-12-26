@@ -1,0 +1,4 @@
+PYTHONHASHSEED=23
+{"cold": "The observatory opens its dome on Friday evenings [1].", "health": "healthy", "indexed": 2, "model_stub_calls": 2, "persisted": 2, "repeat_cached": true, "repeat_indexed": 0, "restart": "The library lends garden seeds in green envelopes [1].", "restart_fetched": 0, "restart_source": "https://example.test/library"}
+{"empty_evidence": [], "empty_response": "I couldn't find source evidence to answer this query.", "model_stub_calls": 0}
+2 passed, 2 warnings in 2.72s
