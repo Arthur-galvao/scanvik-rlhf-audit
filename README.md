@@ -1,6 +1,6 @@
 # Scanvik RLHF — correctness audit & measured improvements
 
-Private technical audit of the [Scanvik/RLHF continual-learning prototype](https://github.com/scanvik/RLHF/tree/51727ca482704a05e61800c49892dbaa383f91c0), prepared by Arthur Galvão Torres Venceslau with AI-assisted implementation, testing and independent blind review. Original project attribution and history remain with Scanvik; this is not an upstream contribution or public vulnerability disclosure.
+Independent technical audit of the [Scanvik/RLHF continual-learning prototype](https://github.com/scanvik/RLHF/tree/51727ca482704a05e61800c49892dbaa383f91c0), prepared by Arthur Galvão Torres Venceslau with AI-assisted implementation, testing and independent blind review. Original project attribution and history remain with Scanvik; this is not an upstream contribution or public vulnerability disclosure.
 
 **Status:** rounds 1–2 are validated in `main`; round 3 is validated separately in [`audit/round3`](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round3). [Round 4](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round4) adds two ordinary ASGI user-journey tests and a mathematically checked score-stability contract. [Round 5](https://github.com/Arthur-galvao/scanvik-rlhf-audit/tree/audit/round5) adds the independently reviewed BM25 improvement and compiled Blood experiments. This branch contains the first integrated checkpoint, not subsequent runtime changes. No live services were investigated or modified.
 
